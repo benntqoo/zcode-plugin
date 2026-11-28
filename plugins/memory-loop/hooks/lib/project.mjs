@@ -2,7 +2,7 @@
 //
 // 必须从 payload 的 cwd 现算 —— 插件是全局生效的，写死路径必错。
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 
@@ -45,6 +45,10 @@ export function findProjectRoot(start) {
  *
  * isHome=true 表示算出来的根与 home 重合 —— 调用方**必须放弃**，
  * 否则会以「项目专属」之名写到用户级目录里去。
+ *
+ * memoryDir：默认 `<root>/.agents/memory`（2026-11-28 统一约定 —— .agents 可入库、
+ * 跨 agent 共享，记忆随 git 同步，替代旧的 gitignore 内 `.zcode/memory`）。
+ * 仓库可用 guardrails.json（.agents 优先，.zcode 回退）的 `memory.dir` 覆盖。
  */
 export function resolveProject(cwd) {
   const start = cwd && String(cwd).trim() ? String(cwd) : process.cwd();
@@ -52,6 +56,40 @@ export function resolveProject(cwd) {
   return {
     root,
     isHome: normPath(root) === normPath(homedir()),
-    memoryDir: join(root, ".zcode", "memory"),
+    memoryDir: join(root, readMemoryDirOverride(root) ?? join(".agents", "memory")),
   };
+}
+
+/** memory.dir 覆盖声明的候选落点，与 project-guardrails 同表：.agents 优先，.zcode 回退。 */
+const OVERRIDE_RELS = [".agents/guardrails.json", ".zcode/guardrails.json"];
+
+/** 只接受仓库内相对路径；绝对、盘符、`..` 一律拒绝（与 project-guardrails safeRelPath 同语义）。 */
+function safeRelPath(file) {
+  if (typeof file !== "string" || !file.trim()) return null;
+  const f = file.trim().replace(/\\/g, "/");
+  if (f.startsWith("/") || /^[a-zA-Z]:/.test(f)) return null;
+  if (f.split("/").includes("..")) return null;
+  return f;
+}
+
+/**
+ * 读仓库对 memory 载体的覆盖声明（guardrails.json 的 `memory.dir`）。
+ * 无文件 / JSON 坏 / 字段非法 → null 回退默认 —— fail-open，与 guard.mjs 同哲学：
+ * 这是用户自己写的项目配置，读不到就当没配，绝不因配置写错而停摆。
+ */
+function readMemoryDirOverride(root) {
+  for (const rel of OVERRIDE_RELS) {
+    const path = join(root, rel);
+    if (!existsSync(path)) continue;
+    let parsed;
+    try {
+      parsed = JSON.parse(readFileSync(path, "utf-8"));
+    } catch {
+      continue;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+    const dir = safeRelPath(parsed.memory?.dir);
+    if (dir) return dir;
+  }
+  return null;
 }

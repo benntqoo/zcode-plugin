@@ -15,7 +15,8 @@
 // （值须与脚本 DEFAULTS 相等，由测试 A14 断言，防两处漂移）。
 //
 // **零配置开箱即用**（v1.1.1）：仓库**不写** `entrypoints[]` 时，回退到内置约定集
-// （`defaultSpecs`）—— 只要仓库里有账本载体文件（默认 `handoff.md`），开场就自动注入
+// （`defaultSpecs`）—— 只要仓库里有账本载体文件（默认 `.agents/HANDOFF.md`，2026-11-28 起；
+// 老仓库用 `doc-budget.json` 的 `ledger.path` 声明自己的位置），开场就自动注入
 // 「待办账本索引 + 体量摘要」。要改或要关，才需要写配置：
 //   - 显式写 `entrypoints: [...]` → 完全听配置；
 //   - 显式写 `entrypoints: []`    → 明确关掉（「没写」≠「写空」）。
@@ -33,13 +34,14 @@ import { readGuardrailsFile } from "./guard.mjs";
 // ---------------------------------------------------------------------------
 export const BUDGET_DEFAULTS = {
   documents: [
-    { id: "handoff", path: "handoff.md", maxLines: 2000, maxBytes: 512000 },
+    { id: "handoff", path: ".agents/HANDOFF.md", maxLines: 2000, maxBytes: 512000 },
     { id: "instructions", path: "AGENTS.md", maxBytes: 61440, maxInstructions: 150 },
   ],
   ledger: {
-    path: "handoff.md",
+    path: ".agents/HANDOFF.md",
     // 与 python DEFAULTS 同值：from=null 表示「从第一个二级标题起」，
     // to 是**正则**（第一个日期段标题之前止）。
+    // 2026-11-28 统一约定：交接文档集中 .agents/HANDOFF.md（可入库、跨 agent），与 python 同步改。
     from: null,
     to: "^##\\s+\\d{4}-\\d{2}-\\d{2}",
     maxBytes: 15360, // 15 KB

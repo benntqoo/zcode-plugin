@@ -44,7 +44,7 @@ const LEDGER = [
   "正文。",
 ].join("\n");
 
-const BUDGET = JSON.stringify({ ledger: { from: "^## 待办账本", to: "^## 一、" } });
+const BUDGET = JSON.stringify({ ledger: { path: "handoff.md", from: "^## 待办账本", to: "^## 一、" } });
 
 // Python 真源闸（本机装了 doc-protocol 才跑；CI 上没有则 skip，靠上面 JS 断言兜底）
 const PY_SCRIPT =
@@ -89,6 +89,7 @@ test("Python 真源闸对同一夹具报同样的死行数（本机装了 doc-pr
 
 test("表头与分隔行不算数据行；✅ 行静默丢弃不计入无状态", () => {
   const root = tmpRepo({
+    "doc-budget.json": JSON.stringify({ ledger: { path: "handoff.md", from: "^## 待办账本" } }),
     "handoff.md": [
       "## 待办账本",
       "",

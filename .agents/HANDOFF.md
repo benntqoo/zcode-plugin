@@ -40,7 +40,7 @@
 
 ## 待办账本
 
-> 唯一账本（doc-protocol §四）：只放未完成项，完成即投影到 `docs/archive/handoff-ledger-<YYYY-MM>.md`
+> 唯一账本（doc-protocol §四）：只放未完成项，完成即投影到 `.agents/archive/handoff-ledger-<YYYY-MM>.md`
 > 并删除本表行；新日志节（十八、十九…）追加在**文件末尾**，不插本表之前。
 > 账本区由根 `doc-budget.json` 圈定（`^## 待办账本` → `^## 一、`），体量闸与开场注入同源。
 
@@ -48,7 +48,7 @@
 |---|---|---|---|---|
 | 🟡 挂起 | impeccable 上游 issue 跟进 | 二十二 | 已提交 [#1470](https://github.com/pbakaus/impeccable/issues/1470)（Open，needs triage）；触发线=上游回复或要求拆分时处理 | 草稿存 [docs/upstream/impeccable-detector-issue-draft-2026-11-14.md](docs/upstream/impeccable-detector-issue-draft-2026-11-14.md) |
 | 🟡 挂起 | taste-skill 轨二（slop 审计/重设计）+ description 自动触发观察 | 二十三 | 触发线=用户想跑轨二，或下次真实建站会话顺带记录是否自动触发（显式触发名已实证 `taste-skill:design-taste-frontend`） | 夹具在 `D:\Code\taste-skill-test\slop-sample.html`；§23 补记3 |
-| ⏳ 验证点 | 三插件 GUI 更新到 sf 1.1.6 / ml 1.0.4 / pg 1.1.5 后，healthcheck 转绿且遥测插件名不再出现 "cache" | 26 | 过期判据=下轮定时体检（每 2 天）仍报 A/B 红或 E 面仍见 cache 则升级 🔴；根因与修法见 §26 | 首版 hooks 祖父法差一层（版本号目录），已被新测试抓住修正 |
+| ⏳ 验证点 | 三插件 GUI 更新到 ml 1.0.5 / pg 1.1.6 后，healthcheck A/B 面转绿 | 27 | 过期判据=下轮定时体检（每 2 天）仍红则升级 🔴；本仓已 dogfood 冒烟通过（entrypoints/memory recall 均读新路径，§27） | 激活态现 1.0.4/1.1.5，缺 .agents 迁移代码 |
 
 ---
 
@@ -1072,3 +1072,24 @@ stock 短语 / 无出处 proof-figure / 感叹号）。测试流程、验收口�
 **定时任务重建**：旧任务已暂停且 CronUpdate 改不了启停态 → 删旧建新 `每2天插件健康体检`（09:00，持续观察模式，无自停条件；旧任务历史随删除丢失，两轮全绿记录在本段与归档）。
 
 **账本对账**：新增 ⏳ 验证点一行（GUI 更新到 1.1.6/1.0.4/1.1.5 后 healthcheck 转绿 + 遥测插件名归位）。
+
+## 2026-11-28(第27段)三仓统一存放迁移：agent 文档面集中 .agents/（HANDOFF/history/archive/memory 入 git）—— 换设备记忆不再丢
+
+**背景与拍板**：记忆文件全部在被 gitignore 的 `.zcode/memory/`，换设备即丢；三仓 handoff/history 三种布局。用户拍板（AskUserQuestion 三问）：①专属目录 `.agents/memory/` ②memory-loop 默认值直接改 ③HANDOFF/history **物理迁移**统一目录。
+
+**统一约定（doc-protocol SKILL.md §一新增裁定块）**：`<repo>/.agents/` = agent 文档面 —— `HANDOFF.md` / `history.md`(或 `history/`) / `archive/` / `memory/`（整目录入 git）；`guardrails.json` 已在此。老仓库可经 `doc-budget.json` 声明自己的位置，插件照认；时点文档旧路径指针不改写。
+
+**插件代码**：memory-loop（1.0.5）`project.mjs` memoryDir 默认 `.agents/memory` + 自包含读 guardrails.json `memory.dir` 覆盖（safeRelPath 同款校验，fail-open）；`ingest-candidates.mjs` 消掉第二处硬编码改用 `ctx.memoryDir`；README 重写「数据落点」（入 git 同步 + 迁移指引，删 gitignore 白名单权宜之计）。project-guardrails（1.1.6）`BUDGET_DEFAULTS` handoff 路径 → `.agents/HANDOFF.md`。doc-protocol 技能（协议真值源）：python `DEFAULTS` 5 处 handoff 路径 + archive dir 同步改（A14 两侧相等依赖）；SKILL.md 分类表 + 统一存放裁定块 + §9.2 载体表；`references/stock-agent.md` 载体表 + 阈值表路径更新。测试 29/29 全绿（新增 memory-dir 4 断言；3 个旧夹具因依赖隐式默认路径补显式 `ledger.path`）。
+
+**三仓迁移**（git mv 保历史，逐仓 `git check-ignore -v .agents/*` 无输出=入库 ✓）：
+- **zcode-plugin**：HANDOFF.md / docs/archive / .zcode/memory(11 候选) → `.agents/`；doc-budget.json 加 path+archive.dir；README 双语文档导航 + CONTRIBUTING 目录树 + 账本前言投影路径更新
+- **stock-agent**：handoff.md→.agents/HANDOFF.md、history.md→.agents/history.md、docs/archive→.agents/archive、.zcode/memory 三件→.agents/memory；**新建 doc-budget.json**（首个 H2 即账本节，from/to 走默认语义）；AGENTS.md:7 协议段、README 文档导航、handoff 头部段归档说明/卫生纪律、handoff-archive-cut SKILL 三处更新；`scripts/check-doc-budget.py` 实例按 9.1 债务规则回流重拼（头注 66 行 + 技能体 469 行，py_compile 过）
+- **OpenScriptWriter**：docs/HANDOFF.md→.agents/HANDOFF.md、docs/history→.agents/history、.zcode/memory 候选→.agents/memory；doc-budget.json 三处路径；AGENTS.md 四处 + README 三处活引用
+
+**验证**：tests 29/29；audit 0 ERROR/5 WARN；zcode-plugin 体量闸 exit 0（读新路径）；entrypoints 注入冒烟 `[entrypoints] 待办账本（.agents/HANDOFF.md:41-53 行）待办 2 项` ✓；memory recall 冒烟读 `.agents/memory/candidates.jsonl` 11 条 ✓；OpenScriptWriter 闸 exit 0 零违规。
+
+**暴露的既有债务（非迁移回归，处置待拍板）**：stock-agent 体量闸 exit 1——①AGENTS.md 62041 B > 61440 B（HEAD 时已超 278 B，本次编辑 +323 B）②活账本 15884 B > 15360 B（迁移未动表行）③最长行 1084 B（warn）。三项均为迁移前存量，瘦身动作（投影/迁出）属内容决策，不自动执行。
+
+**版本**：memory-loop 1.0.5 / project-guardrails 1.1.6（三件套已同步）。GUI 更新后 healthcheck A/B 转绿（⏳ 行）。
+
+**账本对账**：新增 ⏳ 验证点一行（GUI 更新验证）。三仓改动未提交，等拍板（zcode-plugin 17 处 / stock-agent 19 处含 8 rename / OpenScriptWriter 97 处多为 history rename）。

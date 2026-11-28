@@ -1,6 +1,10 @@
 {
   "ledger": {
+    "path": ".agents/HANDOFF.md",
     "from": "^## 待办账本",
     "to": "^## 一、"
+  },
+  "archive": {
+    "dir": ".agents/archive"
   }
 }

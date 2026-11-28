@@ -20,8 +20,8 @@
 | 插件 | 版本 | 类型 | 一句话 |
 |---|---|---|---|
 | [`skill-forge`](plugins/skill-forge/README.md) | 1.1.6 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
-| [`memory-loop`](plugins/memory-loop/README.md) | 1.0.4 | 机制 · 记忆闭环 | 消费记忆候选 → 按 cwd 分流 → 蒸馏 → 会话开始自动注入 |
-| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.5 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
+| [`memory-loop`](plugins/memory-loop/README.md) | 1.0.5 | 机制 · 记忆闭环 | 消费记忆候选 → 按 cwd 分流 → 蒸馏 → 会话开始自动注入 |
+| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.6 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
 | [`impeccable`](plugins/impeccable/README.md) | 4.9.1 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
 | [`taste-skill`](plugins/taste-skill/README.md) | 2.5.1 | 能力 · 设计 | 上游 [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) 的 ZCode 适配版：反平庸公司站建站方法论 + Stop 完成闸门（GATE: PASS） |
 
@@ -116,6 +116,8 @@ node scripts/healthcheck.mjs --ci  # CI 模式（跳过依赖本机安装态的�
 
 单人使用没有外部报障渠道，所以钩子自带**轻量遥测**：每次输出/放行同步追加一行到 `~/.zcode/hooks/plugin-telemetry.jsonl`（512KB / 2000 行自动轮转，本机文件、无任何上报；`PLUGIN_TELEMETRY=off` 关闭）。GitHub Actions 每周一跑同一套体检（[`.github/workflows/health.yml`](.github/workflows/health.yml)），配合本地定时体检构成双传感器。
 
+**Agent 文档面统一约定（2026-11-28）**：交接文档 `.agents/HANDOFF.md`、冷层归档 `.agents/archive/`、记忆载体 `.agents/memory/`（memory-loop，整目录入 git 随仓库同步换设备）——`.agents/` 是跨 agent 共享目录，配置（guardrails.json）也在此。老仓库可用 `doc-budget.json` 的 `ledger.path` 声明自己的位置（如 `docs/HANDOFF.md`），插件照认。
+
 ## 为什么是这些插件
 
 ZCode 的系统提示管线不弱，弱的是**可编程性与可移植性**。本仓库全部插件都在补机制缺口：
@@ -135,7 +137,7 @@ ZCode 的系统提示管线不弱，弱的是**可编程性与可移植性**。�
 | 单个插件的安装 / 验证 / 回滚 | `plugins/<name>/README.md` |
 | 参与贡献：新增插件 / 技能、hooks 开发规矩、排查手册 | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | ZCode 能力缺口分析（选题依据） | [docs/analysis/zcode-capability-gaps.md](docs/analysis/zcode-capability-gaps.md) |
-| 跨会话设计笔记与账本 | [HANDOFF.md](HANDOFF.md) |
+| 跨会话设计笔记与账本 | [HANDOFF.md](.agents/HANDOFF.md) |
 | 技能目录约定 | [skills/README.md](skills/README.md) |
 
 ## 贡献

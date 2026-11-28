@@ -20,8 +20,8 @@ The repository root **is itself a ZCode local plugin marketplace**: add this dir
 | Plugin | Version | Kind | One-liner |
 |---|---|---|---|
 | [`skill-forge`](plugins/skill-forge/README.md) | 1.1.6 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
-| [`memory-loop`](plugins/memory-loop/README.md) | 1.0.4 | mechanism · memory | Consume memory candidates → split per project → distill → re-inject distilled memory at session start |
-| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.5 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
+| [`memory-loop`](plugins/memory-loop/README.md) | 1.0.5 | mechanism · memory | Consume memory candidates → split per project → distill → re-inject distilled memory at session start |
+| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.6 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
 | [`impeccable`](plugins/impeccable/README.md) | 4.9.1 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
 | [`taste-skill`](plugins/taste-skill/README.md) | 2.5.1 | capability · design | ZCode adaptation of upstream [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill): anti-mediocre company-site methodology + Stop completion gate (GATE: PASS) |
 
@@ -116,6 +116,8 @@ node scripts/healthcheck.mjs --ci  # CI mode (skips surfaces that depend on loca
 
 Single-user plugins get no bug reports from the outside, so hooks ship **lightweight telemetry**: every emit/pass appends one line to `~/.zcode/hooks/plugin-telemetry.jsonl` (auto-rotated at 512KB / 2000 lines, local file only, nothing leaves the machine; `PLUGIN_TELEMETRY=off` disables). GitHub Actions runs the same healthcheck weekly (see `.github/workflows/health.yml`, Chinese) alongside a local scheduled check.
 
+**Agent doc-face convention (2026-11-28)**: handoff at `.agents/HANDOFF.md`, cold archive at `.agents/archive/`, memory at `.agents/memory/` (memory-loop; the whole directory is committed so memory syncs with the repo across machines) — `.agents/` is the cross-agent shared directory, and config (guardrails.json) lives there too. Older repos can keep their own location by declaring `ledger.path` in `doc-budget.json` (e.g. `docs/HANDOFF.md`); the plugins honor it.
+
 ## Why these plugins
 
 ZCode's system-prompt pipeline is solid; what it lacks is **programmability and portability**. Every plugin here fills one mechanism gap:
@@ -135,7 +137,7 @@ Full analysis — field-level contracts of all 7 hook events and a `runnable` / 
 | Per-plugin install / verify / rollback | `plugins/<name>/README.md` |
 | Contributing: adding plugins/skills, hooks development rules, troubleshooting | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | ZCode capability-gap analysis | [docs/analysis/zcode-capability-gaps.md](docs/analysis/zcode-capability-gaps.md) |
-| Cross-session design notes & ledger | [HANDOFF.md](HANDOFF.md) |
+| Cross-session design notes & ledger | [HANDOFF.md](.agents/HANDOFF.md) |
 | Skill directory conventions | [skills/README.md](skills/README.md) |
 
 Deep-dive documents are mostly written in Chinese; the structure and code comments should get you through.

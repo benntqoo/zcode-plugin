@@ -18,7 +18,7 @@ stop-memory.js 钩子 ──写出──▶ memory-candidates.jsonl ──✗ �
 
 | 阶段 | 谁做 | 做什么 |
 |---|---|---|
-| ① 分流 | `Stop` 钩子（自动） | 按候选里的 `cwd` 找到所属项目 → 写进各仓库的 `.zcode/memory/candidates.jsonl`，按内容指纹去重 |
+| ① 分流 | `Stop` 钩子（自动） | 按候选里的 `cwd` 找到所属项目 → 写进各仓库的 `.agents/memory/candidates.jsonl`，按内容指纹去重 |
 | ② 蒸馏 | `/memory-loop` 命令（手动） | 模型读候选 → 判断哪些值得长期保留 → 整理进 `MEMORY.md` |
 | ③ 注入 | `SessionStart` 钩子（自动） | 把 `MEMORY.md` 注入上下文 —— **这是唯一让记忆真正生效的一步** |
 
@@ -40,17 +40,26 @@ stop-memory.js 钩子 ──写出──▶ memory-candidates.jsonl ──✗ �
 
 ## 数据落点
 
-全部在**项目内**。入库建议区分对待：**`MEMORY.md`（蒸馏后的结论）建议进 git** —— 它是可 review 的项目记忆；
-`candidates.jsonl` / `state.json` 是原始收件箱与机械游标，**建议忽略**（每次 Stop 都会追加，入库只会带来
-常脏的工作区与无价值的提交噪音；原始档在机器侧全局 jsonl 里另有留存）。参考 ignore 写法：`.zcode/*` +
-`!.zcode/skills/`（按需放行 `!.zcode/memory/MEMORY.md`）。
+全部在**项目内**，统一放在 `<repo>/.agents/memory/`（2026-11-28 统一约定）——**整目录入 git 随仓库同步**：
+候选、蒸馏结论、游标一并走版本控制，换设备 clone 即得全部记忆，不再有「记忆被 gitignore 丢在旧机器」的问题。
+`.agents/` 是跨 agent 共享目录（doc-protocol / project-guardrails 的配置也在这里），实测不会被常见 gitignore 挡住。
+
+仓库可用 `.agents/guardrails.json`（回退 `.zcode/guardrails.json`）的 `memory.dir` 覆盖目录
+（仅收仓库内相对路径；绝对路径 / 盘符 / `..` 一律拒绝回退默认）：
+
+```jsonc
+{ "memory": { "dir": "docs/memory" } }
+```
 
 ```
-<repo>/.zcode/memory/
+<repo>/.agents/memory/
 ├── candidates.jsonl   ① 的输出：本项目相关的候选（去重后）
 ├── MEMORY.md          ② 的输出：蒸馏后的长期记忆（SessionStart 注入这个）
 └── state.json         蒸馏游标 {"distilled": N} —— SessionStart 用它决定要不要提示
 ```
+
+从旧布局（`.zcode/memory/`，曾建议 gitignore）迁移：把整个目录 `mv` 到 `.agents/memory/` 即可，
+游标重建由内容指纹去重兜底，不会产生重复条目。
 
 唯一的例外是**消费游标** `ingest-state.json`，放在插件数据目录
 （`~/.zcode/cli/plugins/data/memory-loop@zcode-plugin/`）。
@@ -66,11 +75,13 @@ stop-memory.js 钩子 ──写出──▶ memory-candidates.jsonl ──✗ �
 | `MEMORY_LOOP_SOURCE` | `~/.zcode/hooks/memory-candidates.jsonl` | 候选源文件 |
 | `MEMORY_LOOP_MAX_CHARS` | `4000` | SessionStart 单次注入上限，超出则截断并注明原文位置 |
 
+记忆目录不用环境变量配 —— 走项目级 `guardrails.json` 的 `memory.dir`（见上「数据落点」），跟着仓库走。
+
 ## 怎么验证它在工作
 
 ```bash
 # 1. 分流有没有发生（跑过至少一轮会话后）
-ls <repo>/.zcode/memory/candidates.jsonl
+ls <repo>/.agents/memory/candidates.jsonl
 
 # 2. 消费游标
 cat ~/.zcode/cli/plugins/data/memory-loop@zcode-plugin/ingest-state.json

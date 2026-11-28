@@ -14,10 +14,12 @@ zcode-plugin/                          ← 市场源根目录
 ├── marketplace.json                   市场清单（plugins[].source 指向插件目录）
 ├── README.md / README.en.md           项目说明（中 / 英）
 ├── CONTRIBUTING.md                    本文件
-├── HANDOFF.md                         跨会话交接笔记
+├── .agents/                           agent 文档面（2026-11-28 统一约定）
+│   ├── HANDOFF.md                     跨会话交接笔记（活账本 + 日志段）
+│   ├── archive/                       账本冷层投影
+│   └── memory/                        memory-loop 项目记忆（入 git 同步）
 ├── docs/
-│   ├── analysis/zcode-capability-gaps.md   ZCode 能力缺口分析（选题依据）
-│   └── archive/                       账本冷层投影
+│   └── analysis/zcode-capability-gaps.md   ZCode 能力缺口分析（选题依据）
 ├── plugins/                           插件源（每目录一个可安装插件）
 │   └── <name>/
 │       ├── .zcode-plugin/plugin.json  插件清单

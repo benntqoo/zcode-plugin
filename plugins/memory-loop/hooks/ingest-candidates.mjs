@@ -1,7 +1,7 @@
 // Stop 钩子 —— 把用户级 stop-memory.js 产出的「记忆候选」按项目分流到各仓库。
 //
 // 上游：~/.zcode/hooks/stop-memory.js 每轮往一个全局 jsonl 追加候选（只写不读）。
-// 本钩子：读增量 → 按候选里的 cwd 找到所属项目 → 写进 <repo>/.zcode/memory/candidates.jsonl。
+// 本钩子：读增量 → 按候选里的 cwd 找到所属项目 → 写进 <repo>/.agents/memory/candidates.jsonl（可经 guardrails.json memory.dir 覆盖）。
 // 下游：/memory-loop 命令把候选蒸馏进 MEMORY.md；SessionStart 钩子再把 MEMORY.md 注入上下文。
 //
 // 设计要点：
@@ -49,9 +49,9 @@ for (const rec of fresh) {
   if (!cwd || typeof cwd !== "string") continue;
   let target;
   try {
-    const { root, isHome } = resolveProject(cwd);
+    const { memoryDir, isHome } = resolveProject(cwd);
     if (isHome) continue;
-    target = join(root, ".zcode", "memory", "candidates.jsonl");
+    target = join(memoryDir, "candidates.jsonl");
   } catch {
     continue;
   }
