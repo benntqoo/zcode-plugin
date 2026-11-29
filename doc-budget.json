@@ -1,8 +1,8 @@
 {
+  "_comment": "doc-protocol 体量闸本仓库覆盖（2026-11-28 统一存放迁移）。交接文档在 .agents/HANDOFF.md；账本区从 `## 待办账本` 起、到首个日期段标题止——终止用默认正则，不在此复写，避免与脚本默认值形成第二份。",
   "ledger": {
     "path": ".agents/HANDOFF.md",
-    "from": "^## 待办账本",
-    "to": "^## 一、"
+    "from": "^## 待办账本"
   },
   "archive": {
     "dir": ".agents/archive"
