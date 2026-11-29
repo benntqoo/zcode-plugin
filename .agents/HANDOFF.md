@@ -15,7 +15,7 @@
 | 🟡 挂起 | impeccable 上游 issue 跟进 | 二十二 | 已提交 [#1470](https://github.com/pbakaus/impeccable/issues/1470)（Open，needs triage）；触发线=上游回复或要求拆分时处理 | 草稿存 [docs/upstream/impeccable-detector-issue-draft-2026-11-14.md](../docs/upstream/impeccable-detector-issue-draft-2026-11-14.md) |
 | 🟡 挂起 | taste-skill 轨二（slop 审计/重设计）+ description 自动触发观察 | 二十三 | 触发线=用户想跑轨二，或下次真实建站会话顺带记录是否自动触发（显式触发名已实证 `taste-skill:design-taste-frontend`） | 夹具在 `D:\Code\taste-skill-test\slop-sample.html`；§23 补记3 |
 | 🟡 挂起 | ZCode 原生 Project Memory 开关与 memory-loop 职责重叠，二选一 | 归档·七 | 触发线=用户点名处理。原生项在 `Settings → General → Memory`（默认关），不可浏览不可清除；memory-loop 的产物可 review 可入库 | 从归档主题节「七、遗留问题」并回；原文=archive/handoff-topic-sections-2026-10.md |
-| ⏳ 验证点 | GUI 更新到 ml 1.1.0 后，healthcheck A/B 面转绿（pg 1.1.7 已达标） | 29 补记2 | 过期判据=下轮定时体检（每 2 天）仍红则升级 🔴；验收=`/memory-add` 写一条事实后 `pending` 能列出、新会话开场出现「待蒸馏 1 条」、`/memory-loop` 跑完收件箱清空 | pg 1.1.7 已达标（A 面激活口径 + B 面逐字节实查），冷层投影随本行落地 |
+| 🟡 挂起 | 未推送的提交历史里仍带原始候选：`2e32ca5` 里有本仓 11 条回复开头，一推就进公开仓历史 | 29 补记2 | 触发线=下次 push 之前由用户定——照推（已审计无密钥值、无用户目录路径），或先把 `2e32ca5` 起的本地提交全部改写（哈希全换，文档里的提交锚点跟着换）。照推则删本行 | stock-agent `88ff58e0` 同理（私有远端，431 条）；OpenScriptWriter 的已随 `01b649d` 推送 |
 | 🔴 待办 | doc-budget.json 派生节路径不跟随交接文档：仓库只声明 `documents[].path` 时，账本 / 补记 / 段头检查仍读默认路径而静默跳过，钩子的零配置注入也不生效 | 29 | 触发线=有仓库把交接文档放在非默认位置，或下次改 project-guardrails 时一并做（python 与钩子 `defaultSpecs` 让未显式指定 path 的三节继承交接文档路径，需 bump）；此前靠 README 说明兜底 | 实证=验证用例 D（三项全 `[未检]`、exit 0）；三个仓目前都没踩到 |
 
 ---
@@ -384,3 +384,13 @@ stock 短语 / 无出处 proof-figure / 感叹号）。测试流程、验收口�
   3. ZCode 自带的项目记忆 `~/.zcode/cli/memories/` 仍是机器本地，不在这次范围内。
 
 **账本对账**：🔴 2 行落冷层；⏳ 行改为 ml 1.1.0，pg 1.1.7 的达成单独投影一行。三仓改动未提交，等拍板。
+
+**补记3（GUI 更新验证与提交，同日稍晚）**：用户在 GUI 更新插件后要求提交本仓与 stock-agent。
+
+- **ml 1.1.0 验收**：healthcheck 八面全绿（A 面激活 1.1.0，B 面安装缓存与仓库源逐字节一致）。用安装态副本在临时项目里跑通全链：`add` → `pending` 列出 → SessionStart 注入「收件箱有 1 条待蒸馏」与收尾提示 → `clear-inbox` 清空。开场那一项是直接调用安装态钩子脚本验证的（与 SessionStart 同一代码路径），本会话开场已带新版提示行。⏳ 行落冷层。
+- **旧版文件没有被重新生成**：三仓 `.agents/memory/` 下都只剩 `MEMORY.md`（本仓连它也还没有），没有 `candidates.jsonl` / `state.json` 残留。
+- **提交**：`b74ab1d` 改制本体、`b81a909` Mimosa 技能、本文所在的书账一笔；stock-agent `f0e8f8e7`；OpenScriptWriter 的改动仍在工作区（用户未点名）。均未推送。
+- **未了**：补记 2 遗留第 1 项（未推送提交历史里的原始候选）用户未表态，未做改写，入账本 🟡；提交仍未推送，要抹还来得及。
+- Mimosa 提交门照例报 taste-skill 上游 `build.js:1366` 的既有中危——已裁定项，与本次改动无关。
+
+**账本对账**：⏳ 行落冷层；新增 🟡 1 行（未推送提交历史里的原始候选）。
