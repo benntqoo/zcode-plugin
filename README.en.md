@@ -19,9 +19,9 @@ The repository root **is itself a ZCode local plugin marketplace**: add this dir
 
 | Plugin | Version | Kind | One-liner |
 |---|---|---|---|
-| [`skill-forge`](plugins/skill-forge/README.md) | 1.1.6 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
+| [`skill-forge`](plugins/skill-forge/README.md) | 1.1.7 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
 | [`memory-loop`](plugins/memory-loop/README.md) | 1.1.0 | mechanism · memory | The agent writes durable facts into a candidate inbox at close-out → distill into `MEMORY.md` on demand → re-inject at session start |
-| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.7 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
+| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.8 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
 | [`impeccable`](plugins/impeccable/README.md) | 4.9.1 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
 | [`taste-skill`](plugins/taste-skill/README.md) | 2.5.1 | capability · design | ZCode adaptation of upstream [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill): anti-mediocre company-site methodology + Stop completion gate (GATE: PASS) |
 
@@ -39,24 +39,27 @@ Keeps the facts that no document records but every session re-learns with the re
 
 - **Commands**: `/memory-add` (write one fact candidate) · `/memory-loop` (distill; `status` to look only)
 - **Hooks**: `SessionStart` (inject `MEMORY.md` + pending count + a one-line "write facts at close-out" reminder)
+- **Location**: `<repo>/.agents/memory/` by default; override with `memory.dir` in `.agents/guardrails.json` (repo-relative paths only)
 - **In git**: commit `MEMORY.md`; the `inbox/` may be committed in private repos (undistilled facts survive a device change, and concurrent writes from several devices never conflict) and **should be ignored in public repos**
 
 #### project-guardrails — per-project guardrails
 
 Workspace-level hooks are trust-gated by default, making project-owned constraints hard. This **user-level** plugin reads project declarations on their behalf, bypassing the trust gate:
 
-- **Zero config**: if the repo has a handoff-ledger carrier, `SessionStart` injects the ledger index + doc-size budget automatically
-- **Optional config**: declare `context[]` (session-start conventions), `rules[]` (`PreToolUse` tool rules with `deny`/`ask`), `entrypoints[]` (custom injections) in `<repo>/.agents/guardrails.json` (fallback `.zcode/`)
+- **Zero config**: if the project root (the nearest ancestor of cwd containing `.git` / `.zcode` / `.agents`) has a handoff-ledger carrier — `.agents/HANDOFF.md` by default, overridable via `ledger.path` in `doc-budget.json` — `SessionStart` injects the ledger index + doc-size budget automatically
+- **Optional config**: declare `context[]` (session-start conventions), `rules[]` (`PreToolUse` tool rules whose `action` is `deny`/`ask`), and `entrypoints[]` (rewrite or switch off the session-start index; `[]` turns it off) in `<repo>/.agents/guardrails.json` (fallback `.zcode/`)
 
 ```jsonc
 // <repo>/.agents/guardrails.json example
 {
   "context": ["This repo uses pnpm; never npm install"],
-  "rules": [{ "tool": "Bash", "pattern": "git push --force", "decision": "deny", "reason": "no force push" }]
+  "rules": [{ "tool": "Bash", "pattern": "git push --force", "action": "deny", "reason": "no force push" }]
 }
 ```
 
-- **Commands**: `/guardrails` (show effective declarations)
+> The rule field is `action`. Any other key (say, `decision`) raises no error — that rule is silently ignored.
+
+- **Commands**: `/guardrails init` (draft `context` from existing conventions) · `/guardrails check` (validate only) · `/guardrails <a description>` (turn it into a rule; writes after confirmation)
 - **Hooks**: `SessionStart` ×2 (rules + ledger index, independent failure domains) + `PreToolUse` (tool rules)
 
 #### impeccable — design capability (vendored adaptation)
@@ -102,22 +105,23 @@ cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # or symlink
 1. ZCode → **Settings → Plugins** → **Create → Add marketplace** → pick this repository directory (clone it locally)
 2. Click **Install** on the plugins you want (enabled by default)
 3. **Start a new session** — hook configuration is snapshotted at session start; running sessions do not hot-reload
-4. **Only `skill-forge` has an extra step**: append the three iron rules to `~/.zcode/AGENTS.md` (copy-paste text in [`plugins/skill-forge/README.md`](plugins/skill-forge/README.md), install step 4). The other four plugins are zero-config — **do not** add anything to AGENTS.md for them: context injection, tool rules, design scanning and the finish gate all come from hooks, and a duplicated rule is a second source of truth (drift is worse than absence)
+4. **Only `skill-forge` has a mandatory step**: append the three iron rules to `~/.zcode/AGENTS.md` (copy-paste text in [`plugins/skill-forge/README.md`](plugins/skill-forge/README.md), install step 4). The other four plugins work out of the box — context injection, tool rules, design scanning and the finish gate all come from hooks, so **do not** copy them into AGENTS.md (a duplicated rule is a second source of truth; drift is worse than absence). The one optional extra is memory-loop: to make the agent write facts at close-out more reliably, add a line to the repo's `AGENTS.md` ("write fact candidates with `/memory-add` at close-out") — the hook already puts up a reminder every session, so it works without it
 
 Requirements: ZCode desktop; hook processes need **Node**; `impeccable`'s design hook uses `sh` from Git Bash on Windows (ZCode's default shell).
 
 ## Self-check & tests
 
 ```bash
-node --test tests/*.test.mjs       # unit + regression (dead-row parity, python/hook defaults field-by-field, memory dir, telemetry naming)
-node scripts/healthcheck.mjs       # seven-surface check: versions / cache bytes / spec audit / doc budget / telemetry / skill install drift / regression
+node --test tests/*.test.mjs       # unit + regression: dead-row parity, python/hook defaults field-by-field, project-root markers across three plugins, memory dir & inbox, telemetry naming
+node scripts/healthcheck.mjs       # eight-surface check: versions / cache bytes / spec audit / doc budget / telemetry / skill install drift / regression / doc links
 node scripts/healthcheck.mjs --ci  # CI mode (skips surfaces that depend on local install state)
 bash plugins/project-guardrails/test/entrypoints.test.sh   # hook regression (zero-config injection / threshold parity / negative mutations)
+node scripts/check-md-links.mjs . # Markdown relative links (run after moving any doc; pass an absolute repo path for other repos)
 ```
 
-Single-user plugins get no bug reports from the outside, so hooks ship **lightweight telemetry**: every emit/pass appends one line to `~/.zcode/hooks/plugin-telemetry.jsonl` (auto-rotated at 512KB / 2000 lines, local file only, nothing leaves the machine; `PLUGIN_TELEMETRY=off` disables). GitHub Actions runs the same healthcheck weekly (see `.github/workflows/health.yml`, Chinese) alongside a local scheduled check.
+Single-user plugins get no bug reports from the outside, so hooks ship **lightweight telemetry**: every emit/pass appends one line to `~/.zcode/hooks/plugin-telemetry.jsonl` (auto-rotated at 512KB / 2000 lines, local file only, nothing leaves the machine; `PLUGIN_TELEMETRY=off` disables). GitHub Actions runs the same set on every push / PR and weekly (unit tests + hook regression suite + CI-mode healthcheck — see [`.github/workflows/health.yml`](.github/workflows/health.yml), Chinese) alongside a local scheduled check.
 
-**Agent doc-face convention (2026-11-28)**: handoff at `.agents/HANDOFF.md`, milestones at `.agents/history.md` (a single file — no `history/` directory), cold archive at `.agents/archive/`, memory at `.agents/memory/` (memory-loop: the distilled `MEMORY.md` is committed so memory syncs with the repo across machines; the candidate inbox `inbox/` may be committed in private repos and should be ignored in public ones) — `.agents/` is the cross-agent shared directory, and config (guardrails.json) lives there too. If an older repo keeps its handoff elsewhere, point `documents[].path` and `ledger.path` in `doc-budget.json` at it (both the plugins and the budget gate read it); `addenda.path` / `segmentHeader.path` must point to the same file too, or those two checks silently don't run and the gate summary prints `[未检]` (not inspected).
+**Agent doc-face convention (2026-11-28)**: project rules in the root `AGENTS.md`; handoff at `.agents/HANDOFF.md` (todo ledger + dated log segments); milestones at `.agents/history.md` (a single file — no `history/` directory); cold archive at `.agents/archive/`; memory at `.agents/memory/` (memory-loop: the distilled `MEMORY.md` is committed so memory syncs with the repo across machines; the candidate inbox `inbox/` may be committed in private repos and should be ignored in public ones) — `.agents/` is the cross-agent shared directory, and config (guardrails.json) lives there too. If an older repo keeps its handoff elsewhere, point `documents[].path` and `ledger.path` in `doc-budget.json` at it (both the plugins and the budget gate read it); `addenda.path` / `segmentHeader.path` must point to the same file too, or those two checks silently don't run and the gate summary prints `[未检]` (not inspected).
 
 ## Why these plugins
 
@@ -138,14 +142,16 @@ Full analysis — field-level contracts of all 7 hook events and a `runnable` / 
 | Per-plugin install / verify / rollback | `plugins/<name>/README.md` |
 | Contributing: adding plugins/skills, hooks development rules, troubleshooting | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | ZCode capability-gap analysis | [docs/analysis/zcode-capability-gaps.md](docs/analysis/zcode-capability-gaps.md) |
-| Cross-session design notes & ledger | [HANDOFF.md](.agents/HANDOFF.md) |
+| Project rules — read before touching plugin code | [AGENTS.md](AGENTS.md) |
+| Handoff: todo ledger + dated log segments | [HANDOFF.md](.agents/HANDOFF.md) |
+| Milestones: distilled long-term conclusions | [history.md](.agents/history.md) |
 | Skill directory conventions | [skills/README.md](skills/README.md) |
 
 Deep-dive documents are mostly written in Chinese; the structure and code comments should get you through.
 
 ## Contributing
 
-PRs welcome. The full walkthrough for adding plugins/skills, the hook output protocol, and a field-tested gotcha list live in [CONTRIBUTING.md](CONTRIBUTING.md). Two hard rules: plugin `name` must match `^[a-z0-9][a-z0-9._-]{0,127}$`; on release, **bump versions in plugin.json, marketplace.json and the README table together** (the update check compares them).
+PRs welcome. The full walkthrough for adding plugins/skills, the hook output protocol, and a field-tested gotcha list live in [CONTRIBUTING.md](CONTRIBUTING.md). Two hard rules: plugin `name` must match `^[a-z0-9][a-z0-9._-]{0,127}$`; on release, **bump the version in four places together** — the plugin's `plugin.json`, the root `marketplace.json`, and the plugin tables in this file and `README.md` (the update check depends on it; missing one leaves something out of sync).
 
 ## License
 

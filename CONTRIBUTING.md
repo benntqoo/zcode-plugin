@@ -12,16 +12,20 @@
 ```
 zcode-plugin/                          ← 市场源根目录
 ├── marketplace.json                   市场清单（plugins[].source 指向插件目录）
-├── README.md / README.en.md           项目说明（中 / 英）
+├── README.md / README.en.md           项目说明（中 / 英；各含一张插件版本表）
 ├── CONTRIBUTING.md                    本文件
 ├── AGENTS.md                          项目规则（只放「不读会做错事」的；改插件代码前必读）
+├── doc-budget.json                    体量闸阈值（与 project-guardrails 的开场注入是同一份）
 ├── .agents/                           agent 文档面（2026-11-28 统一约定）
 │   ├── HANDOFF.md                     交接文档：活账本（未完成项）+ 日期段日志
 │   ├── history.md                     里程碑史（蒸馏后的长期结论）
 │   ├── archive/                       冷层：账本投影 + 归档的旧章节
-│   └── memory/                        memory-loop 项目记忆（入 git 同步）
-├── docs/
-│   └── analysis/zcode-capability-gaps.md   ZCode 能力缺口分析（选题依据）
+│   └── memory/                        memory-loop 项目记忆（MEMORY.md 入 git；inbox/ 公开仓不入库）
+├── .zcode/skills/                     项目级技能（从本仓沉淀出的做事方法，入 git）
+├── docs/                              analysis（能力缺口分析）/ plans / reviews / upstream
+├── scripts/                           audit-plugins（规范审计）/ healthcheck（八面体检）/ check-md-links（相对链接）
+├── tests/                             node:test 单元 + 回归
+├── .github/workflows/health.yml       CI：push / PR / 每周
 ├── plugins/                           插件源（每目录一个可安装插件）
 │   └── <name>/
 │       ├── .zcode-plugin/plugin.json  插件清单
@@ -36,7 +40,8 @@ zcode-plugin/                          ← 市场源根目录
         └── references/                长内容（模板、实证）
 ```
 
-> 钩子脚本一律用 **`.mjs`** 后缀。插件目录里没有 `package.json`，`.js` 能否被当成 ESM
+> 钩子脚本一律用 **`.mjs`** 后缀（skill-forge 的两个钩子是建仓时写的 `.js`，属历史遗留，别照抄）。
+> 插件目录里没有 `package.json`，`.js` 能否被当成 ESM
 > 取决于 Node ≥ 22.7 的模块自动探测 —— `.mjs` 是显式的，不依赖 Node 版本。
 
 ## 新增一个插件
@@ -54,9 +59,10 @@ zcode-plugin/                          ← 市场源根目录
      "source": "./plugins/<name>", "category": "productivity" }
    ```
 
-   **版本号三处一起动**：插件的 `plugin.json`、根 `marketplace.json` 的 `plugins[].version`、
-   根 README 的版本表。更新检测口径 = marketplace 条目 version vs 已装 plugin.json version ——
-   不 bump 版本，ZCode 不认为有更新，改动永远到不了安装态。
+   **版本号四处一起动**：插件的 `plugin.json`、根 `marketplace.json` 的 `plugins[].version`、
+   根 `README.md` 与 `README.en.md` 的插件表。更新检测口径 = marketplace 条目 version vs 已装 plugin.json version ——
+   不 bump 版本，ZCode 不认为有更新，改动永远到不了安装态（**只改插件目录下的 README 也一样**：
+   体检的「安装缓存逐字节」面会一直红到更新为止）。
 5. 本地自测 → commit → GUI 里对该插件执行更新/重装 → **开新会话**验证
 
 命名约束：插件 `name` 必须匹配 `^[a-z0-9][a-z0-9._-]{0,127}$`；命令文件名（去 `.md`）必须匹配
@@ -103,9 +109,11 @@ zcode-plugin/                          ← 市场源根目录
 - **字段不能混用**：`process` 只认 `command` / `args` / `timeoutMs` / `statusMessage`；
   `timeout`（秒）属于 `command` 类型。写错字段 → 整条钩子被**静默丢弃**
 - `matcher` 是**大小写敏感正则**。写错 = 永不匹配，且没有任何报错。
-  SessionStart 的 source 当前只有 `startup` / `clear` / `compact`
+  SessionStart 的 source 有四种：`startup` / `resume` / `clear` / `compact`
 - 引用插件自身资源用 `${ZCODE_PLUGIN_ROOT}`；插件**自带** `lib/`，
-  不要 import 用户级 `~/.zcode/hooks/lib/`（用户改自己的库会把插件搞坏）
+  不要 import 用户级 `~/.zcode/hooks/lib/`（用户改自己的库会把插件搞坏）。
+  钩子的 stdin / stdout 走自带的 `hooks/lib/io.*`（三个自研插件各一份同语义拷贝），它顺带记一行遥测到
+  `~/.zcode/hooks/plugin-telemetry.jsonl`（`PLUGIN_TELEMETRY=off` 关闭；测试里必须关）
 - 支持的 7 个事件：`SessionStart` / `UserPromptSubmit` / `PreToolUse` / `PermissionRequest` /
   `PostToolUse` / `PostToolUseFailure` / `Stop`
 

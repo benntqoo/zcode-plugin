@@ -56,14 +56,15 @@ ZCode 对工作区级资源的处理是不一致的（源码确认）：
 
 ## 零配置开箱即用
 
-**装了插件 + 仓库里有账本载体文件（默认 `handoff.md`）= 开场自动注入账本索引与体量摘要。**
-不需要任何配置文件。
+**装了插件 + 项目根里有账本载体文件（默认 `.agents/HANDOFF.md`）= 开场自动注入账本索引与体量摘要。**
+不需要任何配置文件。项目根 = 从 cwd 向上最近的含 `.git` / `.zcode` / `.agents` 的目录；
+载体的位置以 `<repo>/doc-budget.json` 的 `ledger.path` 为准（没写就是这个默认值）。
 
 凭什么能零配置：`entrypoints` 的要素里，除了「阈值」本来就都是**约定**而不是偏好 ——
 
 | 要素 | 为什么能约定 |
 |---|---|
-| 载体文件名 | doc-protocol 的约定就是 `handoff.md` |
+| 载体文件名 | doc-protocol 的约定就是 `.agents/HANDOFF.md`（2026-11-28 起；此前是根目录 `handoff.md`） |
 | 区间起止 | 约定就是「首个二级标题 → 首个日期标题」 |
 | 状态符号 | 约定就是 `🔴 🟡 ⏳` |
 | 阈值 | 已在 `<repo>/doc-budget.json`，无则内置 `DEFAULTS` |
@@ -159,9 +160,9 @@ ZCode 对工作区级资源的处理是不一致的（源码确认）：
   "entrypoints": [
     {
       "id": "handoff-ledger",
-      "label": "handoff 待办账本",
+      "label": "待办账本",
       "kind": "markdown-table",
-      "file": "handoff.md",
+      "file": ".agents/HANDOFF.md",
       "from": "## 剩余未完成与遗留事项",
       "statuses": ["🔴", "🟡", "⏳"],
       "maxRows": 20,
@@ -185,10 +186,12 @@ ZCode 对工作区级资源的处理是不一致的（源码确认）：
 
 **四条硬规则**（都是踩出来的）：
 
-1. **只读。** 绝不写回 `handoff.md` 或任何文件。注入块是**索引不是副本** ——
+1. **只读。** 绝不写回交接文档或任何文件。注入块是**索引不是副本** ——
    每条带 `（file:起-止 行）` 与标题摘要，正文永远靠 `Read` 回填。
    这是「每类事实只有一个权威载体」的延伸：本块是**指针**，不是第二份真值。
-2. **完成行不出现。** 前两格含成对 `~~` 的行被丢弃（「未完成投影」不变量）。
+2. **完成行不出现。** 判定与 `check-doc-budget.py` 同语义：先剥掉行内反引号 span（里面的 `~~` 是字面
+   引用），再对**整行**找 `~~` —— 单个也算，落在哪一格都算（「未完成投影」不变量；v1.1.3 对齐，
+   此前是「成对 `~~` + 只查前两格」，与 Python 闸三处不一致）。
    注意**有状态符号但被 `statuses` 过滤**的行（如 `✅`）是静默丢弃、**不计入**「无状态」，
    只有**一个状态符号都没有**的行才计数。
 3. **`from` 的终止是「同级或更高级标题」**，不是「任意标题」。真实账本的表格常挂在
@@ -201,8 +204,11 @@ ZCode 对工作区级资源的处理是不一致的（源码确认）：
 **`kind: "budget"`** —— 把「账本 N KB / 交接 N 行 / 已越线」推到模型面前，让回弹**在越线前可见**：
 
 ```
-[entrypoints] 体量：handoff 2065 行/637 KB(超) · AGENTS 92 KB(超) · 活账本 90 KB(超 6×, 26 死行)
+[entrypoints] 体量：HANDOFF 387 行/48 KB · AGENTS 6 KB · 活账本 2 KB
 ```
+
+越线的项在括号里标出来（`超` 或 `超 6×`），账本区有死行时也附在括号里
+（如 `活账本 90 KB(超 6×, 26 死行)`）。文档名取自 `doc-budget.json` 里的文件名。
 
 阈值来自 `<repo>/doc-budget.json` —— 与
 [`skills/doc-protocol/assets/check-doc-budget.py`](../../skills/doc-protocol/assets/check-doc-budget.py)
@@ -217,6 +223,11 @@ SessionStart 每会话吃一次 token，必须有天花板。超长标题截到 
 
 **任何字段非法都不抛错**：结构非法（缺 `id`、`kind` 未知、`file` 缺失/绝对/含 `..`）→
 **丢弃该条**；可选字段非法（`maxRows` 非数）→ **回退默认值**。
+
+### `memory.dir`（给 memory-loop 读的）
+
+同一个文件里的 `memory.dir` 本插件**不读**，是 [memory-loop](../memory-loop/README.md) 用来改记忆目录的
+（默认 `.agents/memory`；只收仓库内相对路径，非法值回退默认）。放在这里是因为它同样是「随仓库走的项目声明」。
 
 ## 命令
 
@@ -233,14 +244,22 @@ SessionStart 每会话吃一次 token，必须有天花板。超长标题截到 
 # 2. 在项目里试一条会被拦的命令，例如被规则禁止的包管理器
 ```
 
-直调测试（不需要装插件、不需要开新会话）：
+直调回归（不需要装插件、不需要开新会话；在仓库根跑）：
 
 ```bash
-NODE=/path/to/node PY=/path/to/python bash plugins/project-guardrails/test/entrypoints.test.sh
+bash plugins/project-guardrails/test/entrypoints.test.sh        # node / python 取 PATH 上的
+NODE=/path/to/node PY=/path/to/python bash plugins/project-guardrails/test/entrypoints.test.sh   # 或显式指定
 ```
 
-覆盖 A 组（含 **A14 阈值合流**：hook 与 Python 脚本对同一仓库输出的共同子集必须相等）
-与 B 组反向变异。
+A 组直调各钩子入口（含 **A14 阈值合流**：hook 与 Python 脚本对同一仓库输出的共同子集必须相等），
+B 组是反向变异（把实现改坏，断言必须变红）。这套测试也接进了 CI 与 `scripts/healthcheck.mjs` 的回归面。
+
+## 遥测
+
+每次钩子输出或放行，都往 `~/.zcode/hooks/plugin-telemetry.jsonl` 追加一行（时间、插件名、事件、结果、耗时；
+512KB / 2000 行自动轮转，本机文件、无任何上报，`PLUGIN_TELEMETRY=off` 关闭）。
+单人插件没有外部报障渠道，这是唯一能看出「钩子还在不在跑」的传感器；
+仓库根的 `node scripts/healthcheck.mjs` 会汇总它。
 
 ## 设计决策（为什么这么做）
 
@@ -264,11 +283,13 @@ NODE=/path/to/node PY=/path/to/python bash plugins/project-guardrails/test/entry
 
 ## 已知限制（未验证项，别当结论）
 
-- **装好后没有在真实会话里跑过。** 直调断言覆盖了各钩子的行为，
-  但「ZCode 在真实工具调用前会调用本钩子」这一步没有实测证据。
-- **`clear` / `compact` 是否真的触发 `SessionStart` 未实测。** 源码里只找到
-  `runSessionStartHooks("startup", …)` 与 `runSessionStartHooks("resume", …)` 两个调用点；
-  `hooks.json` 的 matcher 仍写着 `startup|resume|clear|compact`（多写不报错）。
+- **真实会话里只验证了一部分。** 开场索引（`SessionStart` → `[entrypoints]` 块）已在真实会话里
+  持续出现，`startup` 与 `compact` 两种 source 都见过（2026-11-29 记）；`PreToolUse` 钩子进程确实在
+  每次工具调用前被拉起（遥测有条目）。**没验证的是 `context[]` 注入与 `rules[]` 命中时的
+  `deny` / `ask` 表现** —— 作者本人的仓库都没配这两个字段，它们只有直调测试覆盖。
+- **`resume` / `clear` 是否触发 `SessionStart` 未单独实测。** 官方 guide 列出四种 source
+  （`startup` / `resume` / `clear` / `compact`），实测见过 `startup` 与 `compact`。
+  `hooks.json` 的 matcher 写全四种（多写不报错）。
 - **这不是安全边界，是防手滑。** 删掉规则文件、或换个工具绕过正则，都能规避。
   密钥、权限之类的事不要指望它。
 - **正则能力没有沙箱。** 复杂的用户正则可能很慢（ReDoS）；目前只做了
@@ -277,8 +298,8 @@ NODE=/path/to/node PY=/path/to/python bash plugins/project-guardrails/test/entry
   这是省略 matcher 换来的通用性，用不用取决于你更在意哪一边。
 - **账本解析器与 `check-doc-budget.py` 是两份实现。** 共同子集由 A14 断言守住，
   但边界行为（如 `~~` 出现在第 3 格之后）两侧未必一致。
-- **内置约定集是开着的**（v1.1.1 起）。因此**任何有 `handoff.md` 的仓库**都会在开场收到一段
-  账本索引 —— 哪怕那个 `handoff.md` 跟 doc-protocol 无关。自限性靠两层：载体不存在就不进、
+- **内置约定集是开着的**（v1.1.1 起）。因此**任何有账本载体（默认 `.agents/HANDOFF.md`）的仓库**都会在
+  开场收到一段账本索引 —— 哪怕那份文档跟 doc-protocol 无关。自限性靠两层：载体不存在就不进、
   解析不出带状态符号的行就不输出。若某个仓库不想要，写 `"entrypoints": []` 明确关掉。
 - **`from` 缺省的语义在 v1.1.1 修正过**：表格块过去是「从文件第 0 行起」，账本块是「从首个二级
   标题起」。现在两处一致（首个二级标题）。v1.1.0 从未安装，无迁移影响。

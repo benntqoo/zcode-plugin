@@ -9,22 +9,24 @@
 ## 它装了什么
 
 ```
-D:\Code\zcode-plugin\              仓库根 —— ZCode「添加市场」时指向这里
+<仓库根>/                          ZCode「添加市场」时指向这里
 ├── marketplace.json               市场清单
-└── plugins\
-    └── skill-forge\               插件本体
-        ├── .zcode-plugin\plugin.json   插件清单
-        ├── commands\
+└── plugins/
+    └── skill-forge/               插件本体
+        ├── .zcode-plugin/plugin.json   插件清单
+        ├── commands/
         │   ├── skill-forge.md      /skill-forge — 手动把本轮沉淀成 skill
         │   └── skill-audit.md      /skill-audit — 体检 skill 库
-        └── hooks\
+        └── hooks/
             ├── hooks.json          SessionStart(compact|clear) + Stop
             ├── session-skill-rules.js  压缩后重新注入三铁律
             ├── stop-skill-nudge.js     兜底：该沉淀却没沉淀时推一次
-            └── lib\
+            └── lib/
                 ├── io.js           自带的 hook I/O 库（不依赖用户 hooks/lib）
                 └── project.js      解析「本项目」的 skill 落点（含 home 保护）
 ```
+
+> 这两个钩子是建仓时写的 `.js`，属历史遗留；新写的钩子脚本一律用 `.mjs`（见 [CONTRIBUTING](../../CONTRIBUTING.md)）。
 
 ## 三条铁律
 
@@ -51,31 +53,28 @@ D:\Code\zcode-plugin\              仓库根 —— ZCode「添加市场」时�
 2. **逐层向上扫描** —— 从 cwd 到仓库根，**每一层**的 `.zcode/skills/` 都算，越深越优先。
 3. **插件全局生效** —— 装一次，所有工作区都跑这套钩子。
 
-**一个边界已被挡掉**：工作区就是 home 时（`cwd = C:\Users\Ben`），「项目级 `.zcode/skills`」会解析成 `C:\Users\Ben\.zcode\skills`，**与用户级目录完全重合** —— 照推等于打着「项目专属」的旗号写全局库。`resolveSkillTarget()` 检测到重合即返回 `isUserLevel: true`，Stop 钩子直接放行。
+**一个边界已被挡掉**：工作区就是 home 时，「项目级 `.zcode/skills`」会解析成 `<home>/.zcode/skills`，
+**与用户级目录完全重合** —— 照推等于打着「项目专属」的旗号写全局库。`resolveSkillTarget()` 检测到重合即返回 `isUserLevel: true`，Stop 钩子直接放行。
 
 ---
 
-## 安装（4 步）
+## 安装（4 步，外加开新会话）
 
 ### 1. 确认文件就位
 
 ```bash
-ls -R D:/Code/zcode-plugin
+ls -R <仓库根>
 ```
 
 根目录应有 `marketplace.json`；`plugins/skill-forge/` 下应有 `.zcode-plugin/plugin.json`、`commands/`、`hooks/`。
 
 ### 2. 添加本地市场
 
-ZCode → **Settings → Plugins** → 右上角 **Create → Add marketplace** → 选 **本地目录**：
-
-```
-D:\Code\zcode-plugin
-```
+ZCode → **Settings → Plugins** → 右上角 **Create → Add marketplace** → 选 **本地目录**，指向克隆下来的仓库根。
 
 （也可以直接把文件夹拖进去。）
 
-添加后，市场列表里会出现 `zcode-plugin`，里面有一个 `skill-forge` 插件。
+添加后，市场列表里会出现本市场，里面有 `skill-forge` 等插件（本仓共五个，见根 [README](../../README.md)）。
 
 ### 3. 安装并启用
 
@@ -88,7 +87,7 @@ D:\Code\zcode-plugin
 
 ### 4. 追加 AGENTS.md 规则
 
-把 `~/.zcode/AGENTS.md` 末尾追加下面这段（**部署前已备份为 `AGENTS.md.bak-20261003`**）：
+把 `~/.zcode/AGENTS.md` 末尾追加下面这段（追加前先备份：`cp ~/.zcode/AGENTS.md ~/.zcode/AGENTS.md.bak`）：
 
 ```markdown
 
@@ -129,6 +128,9 @@ ZCode 每轮注入所有**启用中** skill 的 name + 250 字符 description，
 - **memory** = 关于项目的**事实**（用 pnpm、测试命令是 X）
 ```
 
+事实那一半由同仓的 [memory-loop](../memory-loop/README.md) 承接：agent 收尾时用 `/memory-add` 写事实候选，
+`/memory-loop` 蒸馏进 `<repo>/.agents/memory/MEMORY.md`，随仓库同步。
+
 ### 5. 重启生效
 
 hook 配置在**会话启动时快照**。改完必须**开新会话**才生效，运行中的会话不会热加载。
@@ -158,21 +160,20 @@ cat "${ZCODE_PLUGIN_DATA:-$TEMP/skill-forge}/nudge-state.json"
 | Stop 钩子不做静默沉淀 | `decision:block` 会让模型多跑一轮，用户要等、token 要烧。所以每 session 最多推 1 次 |
 | 插件 hooks 在设置页只读 | 不能单独开关某一条，只能整体启用/停用插件 |
 | 项目级 hooks 默认待信任 | `<workspace>/.zcode/config.json` 里的 hooks 不会直接执行：走 `admission → evaluateDispatch()`，`trustState` 默认 `pending_trust`，需逐仓库显式信任；声明摘要一变即 `stale_digest`。**不是被策略禁止**，只是门槛高 —— 这正是本插件用用户级 hooks 代替工作区钩子的原因 |
-| 改插件后需 bump version | `marketplace.json` 里的 `version` 不升，ZCode 不认为有更新（已实测） |
+| 改插件后需 bump version | `marketplace.json` 里的 `version` 不升，ZCode 不认为有更新（已实测）。版本号四处一起动，见 [CONTRIBUTING](../../CONTRIBUTING.md) |
 | 用户级遮蔽项目级 | ZCode 既定行为，非本插件可控：同名 skill 时 `~/.zcode/skills/` 那份胜出 |
 | 工作区在 home 下不推 | 项目级落点会与用户级目录重合，`resolveSkillTarget()` 判定后直接放行 |
-| 落点无标记时回退 cwd | `findProjectRoot()` 从 cwd 向上找**最近的** `.git` 或 `.zcode`（两者同等，先撞上谁算谁），都没有就用 cwd 本身。这是「就近优先」而非「`.git` 绝对优先」—— 与 ZCode 自己「越深的 `.zcode/skills` 优先级越高」的发现顺序保持一致 |
+| 落点无标记时回退 cwd | `findProjectRoot()` 从 cwd 向上找**最近的** `.git` / `.zcode` / `.agents`（三者同等，先撞上谁算谁），都没有就用 cwd 本身。这是「就近优先」而非「`.git` 绝对优先」—— 与 ZCode 自己「越深的 `.zcode/skills` 优先级越高」的发现顺序保持一致。三个自研插件的标记表必须一致，由仓库根的 `tests/project-roots.test.mjs` 守住 |
 
 ## 回滚
 
 ```bash
 # 卸载：Settings → Plugins → Installed → 点插件 → Uninstall
 # 移除市场：Marketplace sources 面板 → Remove this marketplace
-# 仓库整体删除（含源码）：
-# rm -rf D:/Code/zcode-plugin
+# 仓库整体删除（含源码）：rm -rf <克隆下来的仓库目录>
 
-# 恢复 AGENTS.md
-cp ~/.zcode/AGENTS.md.bak-20261003 ~/.zcode/AGENTS.md
+# 恢复 AGENTS.md（用安装第 4 步前的备份）
+cp ~/.zcode/AGENTS.md.bak ~/.zcode/AGENTS.md
 ```
 
 ---
