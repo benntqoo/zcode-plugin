@@ -15,6 +15,8 @@
 | 🟡 挂起 | impeccable 上游 issue 跟进 | 二十二 | 已提交 [#1470](https://github.com/pbakaus/impeccable/issues/1470)（Open，needs triage）；触发线=上游回复或要求拆分时处理 | 草稿存 [docs/upstream/impeccable-detector-issue-draft-2026-11-14.md](../docs/upstream/impeccable-detector-issue-draft-2026-11-14.md) |
 | 🟡 挂起 | taste-skill 轨二（slop 审计/重设计）+ description 自动触发观察 | 二十三 | 触发线=用户想跑轨二，或下次真实建站会话顺带记录是否自动触发（显式触发名已实证 `taste-skill:design-taste-frontend`） | 夹具在 `D:\Code\taste-skill-test\slop-sample.html`；§23 补记3 |
 | 🟡 挂起 | ZCode 原生 Project Memory 开关与 memory-loop 职责重叠，二选一 | 归档·七 | 触发线=用户点名处理。原生项在 `Settings → General → Memory`（默认关），不可浏览不可清除；memory-loop 的产物可 review 可入库 | 从归档主题节「七、遗留问题」并回；原文=archive/handoff-topic-sections-2026-10.md |
+| ⏳ 验证点 | GUI 更新到 pg 1.1.8 / sf 1.1.7 后，healthcheck A/B 面转绿 | 30 | 过期判据=下轮定时体检（每 2 天）仍红则升级 🔴；验收=A 面四项相等、B 面两插件「缓存 = 仓库源」 | 纯文档改动（README）也 bump 版本，为的是让安装缓存与仓库源重新一致 |
+| 🟡 挂起 | impeccable / taste-skill 的 re-vendor runbook 写「三处版本号对齐」，漏了根 README 的两张插件表 | 30 | 触发线=下次 re-vendor 任一插件时，把两份插件 README 的 runbook 第 3 步改成四处 | 平时不动：这两个插件版本号绑上游，纯文档改动没法 bump，改了安装缓存会一直不同步 |
 | 🔴 待办 | doc-budget.json 派生节路径不跟随交接文档：仓库只声明 `documents[].path` 时，账本 / 补记 / 段头检查仍读默认路径而静默跳过，钩子的零配置注入也不生效 | 29 | 触发线=有仓库把交接文档放在非默认位置，或下次改 project-guardrails 时一并做（python 与钩子 `defaultSpecs` 让未显式指定 path 的三节继承交接文档路径，需 bump）；此前靠 README 说明兜底 | 实证=验证用例 D（三项全 `[未检]`、exit 0）；三个仓目前都没踩到 |
 
 ---
@@ -394,6 +396,35 @@ stock 短语 / 无出处 proof-figure / 感叹号）。测试流程、验收口�
 
 **账本对账**：⏳ 行落冷层；新增 🟡 1 行（未推送提交历史里的原始候选）。
 
+## 2026-11-29(第30段)README 对齐代码现状 —— 根 README 一处会误导使用的示例错误，两个插件 README 落后代码
+
+**起因**：用户要求更新 README，保持与最新代码状态一致。逐份对照代码核实（钩子配置、命令文件、守卫模块、CI 工作流），不只看措辞。
+
+**会误导使用的错误（根 README 双语）**：project-guardrails 的示例把规则字段写成 `"decision"`，代码只认 `action`（`guard.mjs` 的 `loadGuardrails`：其它值一律忽略）——照抄示例，规则静默失效。已改，并加了一句提醒。
+
+**根 README 其余过时处**：
+
+- 体检「七面」→ 八面（缺文档链接一面）；CI 只写了「每周一」，实际每次 push / PR 也跑，跑的是单测 + 钩子回归套件 + CI 模式体检。
+- 安装步骤写「其余四个插件不需要往 AGENTS.md 写任何说明」，与 memory-loop 现在的做法矛盾（三个仓的 AGENTS.md 都有「收尾写事实」一行）——改成「唯一可选项」。
+- 命令与配置：`/guardrails` 的三种用法、`memory.dir`、项目根的三个标记、账本载体的默认位置。
+- 文档导航表补 `AGENTS.md` 与 `.agents/history.md`；贡献节的版本规则改成四处。
+
+**插件 README**：
+
+- project-guardrails（1.1.7 → 1.1.8）：默认载体还写着根目录 `handoff.md`（11-28 起是 `.agents/HANDOFF.md`）；死行判定还写着「成对 `~~` + 只查前两格」（11-15 起与 Python 同语义）；「已知限制」称「没在真实会话里跑过」——开场索引其实一直在跑，如实改写成「哪部分验证过、哪部分没有」；体量示例换成本仓的真实输出；补 `memory.dir` 与遥测两节。
+- skill-forge（1.1.6 → 1.1.7）：README 里的仓库路径、用户目录、一次性备份文件名都是作者本机的，公开仓的文档不该带这些，改成通用写法；项目根标记补 `.agents`；「与 memory 的分工」指向 memory-loop。
+- memory-loop / impeccable / taste-skill 的 README 核对后没改。
+
+**顺带**：CONTRIBUTING 的目录树补 `scripts/`、`tests/`、CI、项目技能与 `doc-budget.json`，版本规则改四处，SessionStart 的 source 补 `resume`（官方 guide 列四种）；`skills/README.md` 补「安全钩子拦 `cp` 时用重放同步」与 description 的 1024 上限。
+
+**协议技能**（分发源与安装态同步，`diff` 无输出）：统一存放裁定里的「整目录入 git」加了例外——公开仓的候选收件箱不入库（第 29 段的拍板），`evidence.md` 追加 E18。
+
+**没动的**：impeccable / taste-skill 的 re-vendor runbook 写「三处版本号对齐」，漏了根 README 的两张表。已入账本 🟡，下次 re-vendor 一并修。
+
+**验证**：tests 45 / bash 套件 42 / 审计 0 ERROR / `healthcheck --ci` PASS / 相对链接 48 个全通 / 技能分发源 = 安装态。本机 healthcheck 的 A、B 两面各红两条（pg 1.1.8、sf 1.1.7 待 GUI 更新），预期。
+
+**账本对账**：新增 ⏳ 1 行（pg 1.1.8 / sf 1.1.7 的 GUI 更新验证）与 🟡 1 行（两份 runbook 的版本处数）。改动未提交。
+
 ## 2026-11-30(第31段)未推送历史里的原始候选已抹除 —— 7 个本地提交改写后推送
 
 **用户拍板**：`939ab76` 起的未推送提交历史里带着 11 条原始候选，抹除后再推送。
@@ -423,5 +454,9 @@ stock 短语 / 无出处 proof-figure / 感叹号）。测试流程、验收口�
 **读旧说明与旧日志时注意**：改写前的文字里，凡以「历史里带着候选文件」为前提的陈述，说的都是改写前的事实——提交说明 `b74ab1d`（「原始候选还随…进了本仓的 git」「已入库的 candidates.jsonl 出库」）与 `bf1e970`（「账本新增 🟡：未推送的提交历史里仍带原始候选」）、第 29 段补记 2 的遗留第 1 项、冷层账本 11-29 那行的「未了」。这些文字按原样保留，本段是它们的后记。
 
 **范围外**：stock-agent 未推送的 `88ff58e0` 起同样带原始候选（私有远端），用户未点名，没动。
+
+**方法沉淀**：项目技能 `.zcode/skills/history-scrub-unpushed/`（动手前的三项核实、逐个重建的做法、带对照组的校验、书账单独提交、踩过的四个坑）。
+
+**后续（同日）**：stock-agent 由用户选择直接推送，不做抹除——推送前只读扫描了那 431 条：无密钥、无私网地址、无个人信息，几处命中都是误报（解释某个 token 是什么的文字、政府网站链接里的哈希、本机预览地址）。本地备份分支 `backup/pre-scrub-20261130` 也由用户删除。
 
 **账本对账**：🟡「未推送的提交历史里仍带原始候选」落冷层。
