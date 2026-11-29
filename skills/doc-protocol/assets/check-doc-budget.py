@@ -32,6 +32,13 @@ root 下也没有该文件时才用 `DEFAULTS`。
 - **缺文件不是通过**：`documents[].required` 控制缺席语义 —— `true` 记 violation（典型＝
   账本载体，`--root` 指错目录时全部缺席＝假绿，2026-10-13 实证）；`"warn"` 记 warning
   （典型＝不该强制存在的指令文件）；`false` 静默跳过。
+- **显式关闭某节**：`addenda` / `segmentHeader` / `archive` 可配 `"enabled": false` —— 报告标
+  `disabled: true`、摘要打 `[已关闭]`，不发任何 violation / warning。给该节确实不适用的仓库用
+  （如叙事型交接文档的补记 / 段头检查）。**不要靠「让 path 指向不存在的文件」来跳过**：
+  那种跳过与「文件丢了」无法区分。`ledger` 是核心不变量，不可关闭。
+- **未检必须可见**：账本 / 补记 / 段头 / 归档四节里，路径上的文件不存在时**既不算通过也不报错**，
+  只在 JSON 里记 `exists: false`；所以人读摘要会打一行 `[未检] <节>: <路径> 不存在`。
+  看到这一行先去查配置里的路径（2026-11-29 实证：默认路径漏改三处，两项检查停摆两天无人察觉）。
 - 纯标准库；不写任何文件；只读。
 
 本文件是**参考实现**，随 doc-protocol 技能分发（`assets/`）——
@@ -64,7 +71,7 @@ DEFAULTS: dict = {
     "documents": [
         {
             "id": "handoff",
-            "path": "handoff.md",
+            "path": ".agents/HANDOFF.md",
             "maxLines": 2000,
             "maxBytes": 512000,          # 500 KB
             "required": True,            # 账本载体缺席 = root 指错目录（假绿）
@@ -78,8 +85,11 @@ DEFAULTS: dict = {
         },
     ],
     # 活账本：交接待办表
+    # ⚠️ 交接文档路径在 documents / ledger / addenda / segmentHeader **四处同值**（同一个事实）。
+    #    改它必须四处同改 —— 2026-11-28 批量替换只命中了 documents 一处（匹配串带了它的缩进），
+    #    其余三处仍指向旧文件，路径上没有文件 ⇒ 账本 / 补记 / 段头三检静默停摆而闸报绿。
     "ledger": {
-        "path": "handoff.md",
+        "path": ".agents/HANDOFF.md",
         "from": None,                    # regex；None = 文件第一个 '^## ' 标题
         "to": r"^##\s+\d{4}-\d{2}-\d{2}",  # 第一个日期段标题（含）之前
         "maxBytes": 15360,               # 15 KB（hard）
@@ -90,7 +100,7 @@ DEFAULTS: dict = {
     },
     # 段内补记：**只从段头**取（`## YYYY-MM-DD(第N段补记M)…`），按「第N段」归组
     "addenda": {
-        "path": "handoff.md",
+        "path": ".agents/HANDOFF.md",
         "maxPerSegment": 3,              # hard
         "datePattern": r"^##\s+\d{4}-\d{2}-\d{2}",
         "basePattern": r"第[\d一二三四五六七八九十百千零]+段",
@@ -98,7 +108,7 @@ DEFAULTS: dict = {
     },
     # 归档冷层：单片上限
     "archive": {
-        "dir": "docs/archive",
+        "dir": ".agents/archive",
         "maxFileBytes": 512000,          # 单片 500 KB（hard）
         "globSuffix": ".md",
     },
@@ -106,7 +116,7 @@ DEFAULTS: dict = {
     "segmentHeader": {
         "match": r"^##\s+\d{4}-\d{2}-\d{2}",
         "expected": r"^##\s+\d{4}-\d{2}-\d{2}\(第[\d一二三四五六七八九十百千零]+段",
-        "path": "handoff.md",
+        "path": ".agents/HANDOFF.md",
     },
 }
 
@@ -333,7 +343,7 @@ def check_ledger(root: str, spec) -> tuple[list, list, dict]:
             "code": "ledger.completed_rows", "object": "ledger",
             "actual": len(completed), "limit": 0,
             "message": (f"活账本含 {len(completed)} 行 `~~` 已完成行 —— 违反「未完成投影」不变量；"
-                        "应投影到 docs/archive/<name>-ledger-<YYYY-MM>.md 并从活表删除"),
+                        "应投影到归档目录（archive.dir）下的 <name>-ledger-<YYYY-MM>.md 并从活表删除"),
         })
     # --- soft ---
     if spec.get("maxItems") and len(data_rows) - len(completed) > spec["maxItems"]:
@@ -356,7 +366,7 @@ def check_addenda(root: str, spec) -> tuple[list, list, dict]:
     path = os.path.join(root, spec["path"])
     info = _read(path)
     if info is None:
-        return violations, warnings, {"exists": False}
+        return violations, warnings, {"exists": False, "path": spec["path"]}
     _text, _size, lines = info
     max_n = spec.get("maxPerSegment", 3)
     pat_date = re.compile(spec.get("datePattern") or r"^##\s+\d{4}-\d{2}-\d{2}")
@@ -407,6 +417,7 @@ def check_addenda(root: str, spec) -> tuple[list, list, dict]:
 def check_archive(root: str, spec) -> tuple[list, list, dict]:
     violations, warnings, report = [], [], {"files": []}
     adir = os.path.join(root, spec.get("dir", "docs/archive"))
+    report["dir"] = spec.get("dir", "docs/archive")
     if not os.path.isdir(adir):
         report["exists"] = False
         return violations, warnings, report
@@ -434,7 +445,7 @@ def check_segments(root: str, spec) -> tuple[list, list, dict]:
     path = os.path.join(root, spec["path"])
     info = _read(path)
     if info is None:
-        return violations, warnings, {"exists": False}
+        return violations, warnings, {"exists": False, "path": spec["path"]}
     _text, _size, lines = info
     starts = [ln for ln in lines if re.match(spec["match"], ln)]
     bad = [ln for ln in starts if not re.match(spec["expected"], ln)]
@@ -451,6 +462,11 @@ def check_segments(root: str, spec) -> tuple[list, list, dict]:
 # ---------------------------------------------------------------------------
 # 主流程
 # ---------------------------------------------------------------------------
+# 可被仓库显式关闭的节：只收钩子侧（entrypoints.mjs）本就不计算的三节 —— 关掉不会造成两侧口径不一。
+# ledger 是核心不变量，**不可关闭**；不采用账本表的仓库用 from / to 圈定空区间来表达。
+_DISABLEABLE = frozenset({"addenda", "segmentHeader", "archive"})
+
+
 def run(root: str, cfg: dict) -> dict:
     V, W = [], []
     rep: dict = {"root": root}
@@ -461,7 +477,12 @@ def run(root: str, cfg: dict) -> dict:
         (check_archive, "archive"),
         (check_segments, "segmentHeader"),
     ):
-        v, w, r = fn(root, cfg.get(key))
+        spec = cfg.get(key)
+        # 显式关闭（"enabled": false）= 如实报告「未检」，既不是通过、也不是文件丢了
+        if key in _DISABLEABLE and isinstance(spec, dict) and spec.get("enabled") is False:
+            rep[key] = {"disabled": True}
+            continue
+        v, w, r = fn(root, spec)
         V += v
         W += w
         rep[key] = r
@@ -516,6 +537,16 @@ def _print_summary(result: dict) -> None:
     if lg.get("exists"):
         print(f"  ledger: {lg['bytes']} B / {lg['rows']} 行 / {lg['items']} 活跃 / "
               f"{lg['completedRows']} 死行 / 最长行 {lg['maxRowBytes']} B", file=e)
+    # 未检 / 已关闭必须在人读摘要里可见：它们在 violations 里不占位，只看红绿会漏。
+    # 只认**显式**的 exists: False —— 补记 / 段头两节跑成功时的报告不带 exists 字段，
+    # 用真值判断会把「已检」误报成「未检」。
+    for key in ("ledger", "addenda", "segmentHeader", "archive"):
+        sec = r.get(key) or {}
+        if sec.get("disabled"):
+            print(f"  [已关闭] {key}（enabled: false）", file=e)
+        elif sec.get("exists") is False:
+            where = sec.get("path") or sec.get("dir") or "(未配置)"
+            print(f"  [未检] {key}: {where} 不存在 —— 该项未被校验", file=e)
     for v in result["violations"]:
         print(f"  🔴 {v['message']}", file=e)
     for w in result["warnings"]:

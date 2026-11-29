@@ -20,8 +20,8 @@
 | 插件 | 版本 | 类型 | 一句话 |
 |---|---|---|---|
 | [`skill-forge`](plugins/skill-forge/README.md) | 1.1.6 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
-| [`memory-loop`](plugins/memory-loop/README.md) | 1.0.5 | 机制 · 记忆闭环 | 消费记忆候选 → 按 cwd 分流 → 蒸馏 → 会话开始自动注入 |
-| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.6 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
+| [`memory-loop`](plugins/memory-loop/README.md) | 1.0.6 | 机制 · 记忆闭环 | 消费记忆候选 → 按 cwd 分流 → 蒸馏 → 会话开始自动注入 |
+| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.7 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
 | [`impeccable`](plugins/impeccable/README.md) | 4.9.1 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
 | [`taste-skill`](plugins/taste-skill/README.md) | 2.5.1 | 能力 · 设计 | 上游 [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) 的 ZCode 适配版：反平庸公司站建站方法论 + Stop 完成闸门（GATE: PASS） |
 
@@ -109,14 +109,15 @@ cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # 或 ln -s 软链
 ## 自检与测试
 
 ```bash
-node --test tests/*.test.mjs       # 单元 + parity 夹具（含 M1 死行判定对齐 Python 真源的回归）
-node scripts/healthcheck.mjs       # 五面体检：版本三方对账 / 缓存逐字节 / 规范审计 / 体量闸 / 遥测摘要
+node --test tests/*.test.mjs       # 单元 + 回归（死行判定对齐、python/钩子默认值逐字段相等、记忆目录、遥测命名）
+node scripts/healthcheck.mjs       # 七面体检：版本对账 / 缓存逐字节 / 规范审计 / 体量闸 / 遥测 / 技能安装态 / 回归测试
 node scripts/healthcheck.mjs --ci  # CI 模式（跳过依赖本机安装态的检查面）
+bash plugins/project-guardrails/test/entrypoints.test.sh   # 钩子直调回归（零配置注入 / 阈值合流 / 反向变异）
 ```
 
 单人使用没有外部报障渠道，所以钩子自带**轻量遥测**：每次输出/放行同步追加一行到 `~/.zcode/hooks/plugin-telemetry.jsonl`（512KB / 2000 行自动轮转，本机文件、无任何上报；`PLUGIN_TELEMETRY=off` 关闭）。GitHub Actions 每周一跑同一套体检（[`.github/workflows/health.yml`](.github/workflows/health.yml)），配合本地定时体检构成双传感器。
 
-**Agent 文档面统一约定（2026-11-28）**：交接文档 `.agents/HANDOFF.md`、冷层归档 `.agents/archive/`、记忆载体 `.agents/memory/`（memory-loop，整目录入 git 随仓库同步换设备）——`.agents/` 是跨 agent 共享目录，配置（guardrails.json）也在此。老仓库可用 `doc-budget.json` 的 `ledger.path` 声明自己的位置（如 `docs/HANDOFF.md`），插件照认。
+**Agent 文档面统一约定（2026-11-28）**：交接文档 `.agents/HANDOFF.md`、里程碑史 `.agents/history.md`（单文件）、冷层归档 `.agents/archive/`、记忆载体 `.agents/memory/`（memory-loop，整目录入 git 随仓库同步换设备）——`.agents/` 是跨 agent 共享目录，配置（guardrails.json）也在此。交接文档不在默认位置的老仓库，用 `doc-budget.json` 把 `documents[].path` 与 `ledger.path` 指过去（插件与体量闸都按它读）；`addenda.path` / `segmentHeader.path` 也要同指一处，否则那两项检查不跑，体量闸摘要会打 `[未检]`。
 
 ## 为什么是这些插件
 

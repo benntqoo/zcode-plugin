@@ -20,8 +20,8 @@ The repository root **is itself a ZCode local plugin marketplace**: add this dir
 | Plugin | Version | Kind | One-liner |
 |---|---|---|---|
 | [`skill-forge`](plugins/skill-forge/README.md) | 1.1.6 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
-| [`memory-loop`](plugins/memory-loop/README.md) | 1.0.5 | mechanism · memory | Consume memory candidates → split per project → distill → re-inject distilled memory at session start |
-| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.6 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
+| [`memory-loop`](plugins/memory-loop/README.md) | 1.0.6 | mechanism · memory | Consume memory candidates → split per project → distill → re-inject distilled memory at session start |
+| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.7 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
 | [`impeccable`](plugins/impeccable/README.md) | 4.9.1 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
 | [`taste-skill`](plugins/taste-skill/README.md) | 2.5.1 | capability · design | ZCode adaptation of upstream [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill): anti-mediocre company-site methodology + Stop completion gate (GATE: PASS) |
 
@@ -109,14 +109,15 @@ Requirements: ZCode desktop; hook processes need **Node**; `impeccable`'s design
 ## Self-check & tests
 
 ```bash
-node --test tests/*.test.mjs       # unit + parity fixtures (incl. the M1 dead-row / Python-truth regression)
-node scripts/healthcheck.mjs       # five-surface check: version reconciliation / byte-level cache diff / spec audit / doc budget / telemetry summary
+node --test tests/*.test.mjs       # unit + regression (dead-row parity, python/hook defaults field-by-field, memory dir, telemetry naming)
+node scripts/healthcheck.mjs       # seven-surface check: versions / cache bytes / spec audit / doc budget / telemetry / skill install drift / regression
 node scripts/healthcheck.mjs --ci  # CI mode (skips surfaces that depend on local install state)
+bash plugins/project-guardrails/test/entrypoints.test.sh   # hook regression (zero-config injection / threshold parity / negative mutations)
 ```
 
 Single-user plugins get no bug reports from the outside, so hooks ship **lightweight telemetry**: every emit/pass appends one line to `~/.zcode/hooks/plugin-telemetry.jsonl` (auto-rotated at 512KB / 2000 lines, local file only, nothing leaves the machine; `PLUGIN_TELEMETRY=off` disables). GitHub Actions runs the same healthcheck weekly (see `.github/workflows/health.yml`, Chinese) alongside a local scheduled check.
 
-**Agent doc-face convention (2026-11-28)**: handoff at `.agents/HANDOFF.md`, cold archive at `.agents/archive/`, memory at `.agents/memory/` (memory-loop; the whole directory is committed so memory syncs with the repo across machines) — `.agents/` is the cross-agent shared directory, and config (guardrails.json) lives there too. Older repos can keep their own location by declaring `ledger.path` in `doc-budget.json` (e.g. `docs/HANDOFF.md`); the plugins honor it.
+**Agent doc-face convention (2026-11-28)**: handoff at `.agents/HANDOFF.md`, milestones at `.agents/history.md` (a single file — no `history/` directory), cold archive at `.agents/archive/`, memory at `.agents/memory/` (memory-loop; the whole directory is committed so memory syncs with the repo across machines) — `.agents/` is the cross-agent shared directory, and config (guardrails.json) lives there too. If an older repo keeps its handoff elsewhere, point `documents[].path` and `ledger.path` in `doc-budget.json` at it (both the plugins and the budget gate read it); `addenda.path` / `segmentHeader.path` must point to the same file too, or those two checks silently don't run and the gate summary prints `[未检]` (not inspected).
 
 ## Why these plugins
 

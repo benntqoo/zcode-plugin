@@ -7,12 +7,21 @@
 //   A. 三方版本对账    plugins/*/plugin.json ↔ marketplace.json ↔ installed_plugins.json（激活口径）
 //   B. 安装缓存逐字节  激活 installPath ↔ 仓库源（.mimosa 等运行时缓存跳过）
 //   C. 插件规范审计    子进程跑 scripts/audit-plugins.mjs（ERROR 才算失败，WARN 只报）
-//   D. 文档体量闸      子进程跑 doc-protocol 的 check-doc-budget.py（本机装了才跑）
+//   D. 文档体量闸      子进程跑 doc-protocol 的 check-doc-budget.py（本机装了才跑；
+//                       摘要里的 [未检] 算失败 —— 某项没被校验不等于通过）
 //   E. 钩子遥测摘要    ~/.zcode/hooks/plugin-telemetry.jsonl（装了遥测才有；只读，不判失败）
+//   F. 技能分发源↔安装态 skills/<名> ↔ ~/.agents/skills、~/.zcode/skills 逐字节比对
+//   G. 回归测试        node --test tests/ + project-guardrails 的 bash 套件
+//   H. 文档相对链接    scripts/check-md-links.mjs（根文档 / .agents / docs；归档目录不查）
 //
 // 用法：node scripts/healthcheck.mjs [--ci]
-//   --ci  跳过依赖本机状态的检查面（A 的激活口径、B、D、E）——给 GitHub Actions 用。
-// 退出码：A 不一致 / B 有差异 / C 有 ERROR / D 违规 → 1；否则 0。E 永不影响退出码。
+//   --ci  跳过依赖本机状态的检查面（A 的激活口径、B、D、E、F）——给 GitHub Actions 用。
+// 退出码：任一面硬失败 → 1；否则 0。E 永不影响退出码。
+//
+// F / G / H 于 2026-11-29 加入，各自对应一次真实故障：
+//   F —— 技能的分发源与安装态分叉过两次（协议修订只落一侧，照 README 重装即把默认值退回旧版）；
+//   G —— 钩子回归套件没接进任何例行检查，默认路径变更后 10 条红了两天无人察觉；
+//   H —— 挪动交接文档后 5 处相对链接指空，按路径「记号」搜索查不到它们。
 
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -22,7 +31,7 @@ import { fileURLToPath } from "node:url";
 
 const CI = process.argv.includes("--ci") || !!process.env.CI;
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const SKIP_DIRS = new Set([".mimosa", ".git"]); // 运行时缓存，不算内容差异
+const SKIP_DIRS = new Set([".mimosa", ".git", "__pycache__"]); // 运行时缓存，不算内容差异
 
 let hardFails = 0;
 const head = (s) => console.log(`\n[${s}]`);
@@ -46,8 +55,9 @@ function filesEqual(a, b) {
   return Buffer.compare(readFileSync(a), readFileSync(b)) === 0;
 }
 
-/** 树级逐字节比对。返回差异行数组（空数组 = 一致）。输出有上限，防 38M vendor 树刷屏。 */
-function diffTrees(repoDir, cacheDir) {
+/** 树级逐字节比对。返回差异行数组（空数组 = 一致）。输出有上限，防 38M vendor 树刷屏。
+ *  `otherLabel`：只在第二个目录里有的文件怎么称呼（B 面叫「缓存」，F 面叫「安装态」）。 */
+function diffTrees(repoDir, cacheDir, otherLabel = "仅缓存有") {
   const repo = walkRel(repoDir);
   const cacheMap = new Map(walkRel(cacheDir).map((f) => [f.rel, f]));
   const diffs = [];
@@ -57,7 +67,7 @@ function diffTrees(repoDir, cacheDir) {
     else if (f.size !== c.size || !filesEqual(f.abs, c.abs)) diffs.push(`内容不同: ${f.rel}`);
     cacheMap.delete(f.rel);
   }
-  for (const rel of cacheMap.keys()) diffs.push(`仅缓存有: ${rel}`);
+  for (const rel of cacheMap.keys()) diffs.push(`${otherLabel}: ${rel}`);
   return diffs;
 }
 
@@ -184,13 +194,21 @@ function checkBudget() {
       env: { ...process.env, PYTHONUTF8: "1" }, // 注意：-I 隔离模式忽略 PYTHON* env，真正起作用的是 -X utf8
     });
     if (r.error) continue; // 该解释器不存在，试下一个
-    if (r.status === 0) console.log(`  ✅ exit 0`);
+    // 人读摘要里：越线项照旧列出；[未检] 是硬失败（某项没被校验 ≠ 通过）；[已关闭] 只提示
+    const summary = (r.stderr ?? "").split("\n");
+    const unchecked = summary.filter((l) => l.includes("[未检]"));
+    for (const line of summary) {
+      if (/[（(]超|violation|死行|🔴|🟡/.test(line)) console.log(`       ${line.trim()}`);
+      else if (r.status === 0 && line.includes("[已关闭]")) console.log(`       ${line.trim()}`);
+    }
+    if (unchecked.length) {
+      hardFails++;
+      console.log(`  ❌ ${unchecked.length} 项未被校验（路径上没有文件）—— 先查 doc-budget.json 里的路径：`);
+      for (const line of unchecked) console.log(`       ${line.trim()}`);
+    } else if (r.status === 0) console.log(`  ✅ exit 0`);
     else {
       hardFails++;
       console.log(`  ❌ exit ${r.status}（越线项见其输出）`);
-      for (const line of (r.stdout ?? "").split("\n")) {
-        if (/[（(]超|violation|死行/.test(line)) console.log(`       ${line.trim()}`);
-      }
     }
     return;
   }
@@ -231,6 +249,111 @@ function checkTelemetry() {
   }
 }
 
+// ---- F. 技能分发源 ↔ 安装态 ----
+
+function checkSkillDrift() {
+  if (CI) return;
+  head("F] 技能分发源 ↔ 安装态（skills/<名> ↔ ~/.agents/skills、~/.zcode/skills）");
+  const srcRoot = join(ROOT, "skills");
+  if (!existsSync(srcRoot)) {
+    console.log("  ⏭️ 仓库没有 skills/，跳过");
+    return;
+  }
+  const destRoots = [
+    join(homedir(), ".agents", "skills"),
+    join(homedir(), ".zcode", "skills"),
+  ].filter((p) => existsSync(p));
+
+  for (const name of readdirSync(srcRoot).sort()) {
+    const srcDir = join(srcRoot, name);
+    if (!statSync(srcDir).isDirectory()) continue;
+    const dests = destRoots.map((r) => join(r, name)).filter((p) => existsSync(p));
+    if (dests.length === 0) {
+      console.log(`  ⏭️ ${name}: 本机未安装，跳过`);
+      continue;
+    }
+    for (const dest of dests) {
+      const diffs = diffTrees(srcDir, dest, "仅安装态有");
+      if (diffs.length === 0) {
+        console.log(`  ✅ ${name}  分发源 = 安装态（${relative(homedir(), dest).split(sep).join("/")}）`);
+      } else {
+        hardFails++;
+        console.log(`  ❌ ${name}  分发源 ≠ 安装态（${relative(homedir(), dest).split(sep).join("/")}），${diffs.length} 处差异:`);
+        for (const d of diffs.slice(0, 10)) console.log(`       ${d}`);
+        console.log("       ⇒ 以仓库源为准：把本机改动回流 skills/，再重铺安装态");
+      }
+    }
+  }
+}
+
+// ---- G. 回归测试 ----
+
+/** Windows 上 PATH 里的 bash 可能是 WSL 的；优先用 Git 自带的，找不到再退回 PATH。 */
+function findBash() {
+  if (process.platform !== "win32") return "bash";
+  const known = ["C:/Program Files/Git/bin/bash.exe", "C:/Program Files/Git/usr/bin/bash.exe"];
+  return known.find((p) => existsSync(p)) ?? "bash";
+}
+
+function checkRegression() {
+  head("G] 回归测试（node --test + project-guardrails bash 套件）");
+  const env = { ...process.env, PLUGIN_TELEMETRY: "off" }; // 测试不该往生产遥测里写
+
+  const testDir = join(ROOT, "tests");
+  const files = existsSync(testDir)
+    ? readdirSync(testDir).filter((f) => f.endsWith(".test.mjs")).sort().map((f) => join(testDir, f))
+    : [];
+  if (files.length === 0) {
+    console.log("  ⏭️ tests/ 下没有 *.test.mjs，跳过 node --test");
+  } else {
+    const r = spawnSync(process.execPath, ["--test", ...files], { encoding: "utf-8", env });
+    const out = (r.stdout ?? "") + (r.stderr ?? "");
+    const pass = /^# pass (\d+)/m.exec(out)?.[1];
+    const fail = /^# fail (\d+)/m.exec(out)?.[1];
+    if (r.status === 0 && fail === "0") console.log(`  ✅ node --test：${pass} 条全过`);
+    else {
+      hardFails++;
+      console.log(`  ❌ node --test：exit ${r.status}，通过 ${pass ?? "?"} / 失败 ${fail ?? "?"}`);
+      for (const line of out.split("\n")) if (/^not ok|^# (pass|fail)/.test(line)) console.log(`       ${line.trim()}`);
+    }
+  }
+
+  const suite = join(ROOT, "plugins", "project-guardrails", "test", "entrypoints.test.sh");
+  if (!existsSync(suite)) {
+    console.log("  ⏭️ 未找到 bash 套件，跳过");
+    return;
+  }
+  const bash = findBash();
+  const r = spawnSync(bash, [suite], { encoding: "utf-8", env });
+  if (r.error) {
+    console.log(`  ⏭️ bash 套件：起不了 bash（${r.error.code}），跳过`);
+    return;
+  }
+  const out = (r.stdout ?? "") + (r.stderr ?? "");
+  const m = /== 结果：PASS=(\d+) FAIL=(\d+) ==/.exec(out);
+  if (r.status === 0 && m) console.log(`  ✅ bash 套件：${m[1]} 条全过`);
+  else {
+    hardFails++;
+    console.log(`  ❌ bash 套件：exit ${r.status}${m ? `，PASS=${m[1]} FAIL=${m[2]}` : ""}`);
+    for (const line of out.split("\n")) if (/FAIL/.test(line)) console.log(`       ${line.trim()}`);
+  }
+}
+
+// ---- H. 文档相对链接 ----
+
+function checkLinks() {
+  head("H] 文档相对链接（根文档 / .agents / docs；按文件所在目录解析）");
+  const r = spawnSync(process.execPath, [join(ROOT, "scripts", "check-md-links.mjs"), ROOT], { encoding: "utf-8" });
+  const out = ((r.stdout ?? "") + (r.stderr ?? "")).trim();
+  if (r.status === 0) {
+    console.log(`  ✅ ${out}`);
+  } else {
+    hardFails++;
+    console.log(`  ❌ exit ${r.status}`);
+    for (const line of out.split("\n")) console.log(`       ${line.trimEnd()}`);
+  }
+}
+
 // ---- 主流程 ----
 
 checkVersions();
@@ -238,6 +361,9 @@ checkCache();
 checkAudit();
 checkBudget();
 checkTelemetry();
+checkSkillDrift();
+checkRegression();
+checkLinks();
 
 console.log(`\n== healthcheck 结果: ${hardFails === 0 ? "PASS" : `FAIL（${hardFails} 硬失败）`} ==`);
 process.exit(hardFails === 0 ? 0 : 1);

@@ -1,5 +1,5 @@
 # 远程第二传感器：单人插件没有外部报障，CI 是不会偷懒的那个。
-# 本地另有每 4 天的定时体检（agent 定时任务）；这里每次 push/PR + 每周一兜底。
+# 本地另有每 2 天的定时体检（agent 定时任务，跑同一套 + 依赖本机安装态的面）；这里每次 push/PR + 每周一兜底。
 name: health
 
 on:
@@ -27,5 +27,9 @@ jobs:
           done
       - name: Unit tests (node:test)
         run: node --test tests/*.test.mjs
+      # 钩子的直调回归套件（零配置按约定注入、阈值合流 A14、反向变异 B 组）。
+      # 2026-11-29 接入：此前没进任何例行检查，默认路径变更后 10 条红了两天无人察觉。
+      - name: Regression suite (project-guardrails entrypoints)
+        run: bash plugins/project-guardrails/test/entrypoints.test.sh
       - name: Healthcheck (--ci)
         run: node scripts/healthcheck.mjs --ci

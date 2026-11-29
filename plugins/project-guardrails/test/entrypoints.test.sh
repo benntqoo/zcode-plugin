@@ -14,9 +14,17 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN="$(cd "$HERE/.." && pwd)"
 HOOK="$PLUGIN/hooks/session-entrypoints.mjs"
 NODE="${NODE:-node}"
+PY="${PY:-$(command -v python || command -v python3)}"
 
-BASE_W="D:/Code/zcode-plugin/.workbuddy/tmp/dp-test"
-BASE_U="/d/Code/zcode-plugin/.workbuddy/tmp/dp-test"
+# 夹具根：默认在仓库根的 .workbuddy/（gitignored），可用 DP_TEST_BASE 覆盖。
+# 不写死机器路径 —— 这套测试要能在 CI 与 scripts/healthcheck.mjs 里跑。
+# （2026-11-29：此前写死 D:/…，且没接进任何例行检查；钩子默认路径改成 .agents/HANDOFF.md 之后
+#   夹具还停在根目录 handoff.md ⇒ 10 条直接红、A14 四条空对空假绿、B5 空转，两天无人察觉。）
+BASE_U="${DP_TEST_BASE:-$(cd "$PLUGIN/../.." && pwd)/.workbuddy/tmp/dp-test}"
+# 钩子的 cwd 经 stdin 传入、不经 MSYS 路径转换，必须是 Windows 形态；非 MSYS 环境原样使用。
+BASE_W="$(cygpath -m "$BASE_U" 2>/dev/null || printf '%s' "$BASE_U")"
+# 测试不该往生产遥测里写
+export PLUGIN_TELEMETRY=off
 
 PASS=0
 FAIL=0
@@ -59,7 +67,7 @@ set_rules() {
 mkfixture() {
   rmp "$BASE_U"
   mkdir -p "$BASE_U/.agents"
-  cat >"$BASE_U/handoff.md" <<'MD'
+  cat >"$BASE_U/.agents/HANDOFF.md" <<'MD'
 # handoff
 
 ## 剩余未完成与遗留事项
@@ -81,7 +89,7 @@ MD
 }
 
 BASE_RULES='{"version":1,"entrypoints":[
-  {"id":"handoff-ledger","label":"handoff 待办账本","file":"handoff.md","kind":"markdown-table",
+  {"id":"handoff-ledger","label":"handoff 待办账本","file":".agents/HANDOFF.md","kind":"markdown-table",
    "from":"## 剩余未完成与遗留事项","statuses":["🔴","🟡","⏳"],"maxRows":20,"maxChars":1800},
   {"id":"budget","kind":"budget","config":"doc-budget.json"}]}'
 
@@ -115,20 +123,20 @@ CTX5="$(run "$BASE_W" | ctx_of)"
 chk "A5 绝对/穿越路径被拒（无输出）" "$CTX5" ""
 
 # A6 maxRows 截断
-set_rules '{"version":1,"entrypoints":[{"id":"l","label":"账本","file":"handoff.md","kind":"markdown-table","from":"## 剩余未完成与遗留事项","maxRows":2}]}'
+set_rules '{"version":1,"entrypoints":[{"id":"l","label":"账本","file":".agents/HANDOFF.md","kind":"markdown-table","from":"## 剩余未完成与遗留事项","maxRows":2}]}'
 CTX6="$(run "$BASE_W" | ctx_of)"
 chk "A6 maxRows=2 → 恰好 2 条" "$(printf '%s' "$CTX6" | grep -c '^- \[')" "2"
 chk "A6b 有汇总行" "$(yn has "$CTX6" '已显示 2 行')" yes
 
 # A7 maxChars 截断（30 字符放不下 3 条）
-set_rules '{"version":1,"entrypoints":[{"id":"l","label":"账本","file":"handoff.md","kind":"markdown-table","from":"## 剩余未完成与遗留事项","maxChars":30}]}'
+set_rules '{"version":1,"entrypoints":[{"id":"l","label":"账本","file":".agents/HANDOFF.md","kind":"markdown-table","from":"## 剩余未完成与遗留事项","maxChars":30}]}'
 CTX7="$(run "$BASE_W" | ctx_of)"
 chk "A7 maxChars=30 → 条目被截到 <3" \
   "$(if [ "$(printf '%s' "$CTX7" | grep -c '^- \[')" -lt 3 ]; then echo yes; else echo no; fi)" yes
 chk "A7b 截断后有汇总行" "$(yn has "$CTX7" '已显示')" yes
 
 # A8 「无配置」不等于「无输出」了 —— 约定默认会接管，但**自限**在「账本载体存在」上。
-# 这个目录只有 .agents/，没有 handoff.md ⇒ 默认集的门没开 ⇒ 仍必须空输出。
+# 这个目录只有 .agents/，没有 .agents/HANDOFF.md ⇒ 默认集的门没开 ⇒ 仍必须空输出。
 mkdir -p "$BASE_U/none/.agents"
 chk "A8 无账本载体 → 约定默认也不输出（自限）" "$(run "$BASE_W/none")" ""
 
@@ -145,20 +153,20 @@ chk "A10 恢复基线后仍一致" "$(run "$BASE_W")" "$OUT"
 # A12/A13 双路径：仅 .zcode/ 有配置 → 回退生效
 rmp "$BASE_U/.agents/guardrails.json"
 mkdir -p "$BASE_U/.zcode"
-printf '%s' '{"version":1,"entrypoints":[{"id":"z","label":"来自 .zcode","file":"handoff.md","kind":"markdown-table","from":"## 剩余未完成与遗留事项"}]}' >"$BASE_U/.zcode/guardrails.json"
+printf '%s' '{"version":1,"entrypoints":[{"id":"z","label":"来自 .zcode","file":".agents/HANDOFF.md","kind":"markdown-table","from":"## 剩余未完成与遗留事项"}]}' >"$BASE_U/.zcode/guardrails.json"
 CTX12="$(run "$BASE_W" | ctx_of)"
 chk "A12 仅 .zcode/ → 回退生效" "$(yn has "$CTX12" '来自 .zcode')" yes
 
 # A13 两者都有 → .agents/ 赢
 mkdir -p "$BASE_U/.agents"
-printf '%s' '{"version":1,"entrypoints":[{"id":"a","label":"来自 .agents","file":"handoff.md","kind":"markdown-table","from":"## 剩余未完成与遗留事项"}]}' >"$BASE_U/.agents/guardrails.json"
+printf '%s' '{"version":1,"entrypoints":[{"id":"a","label":"来自 .agents","file":".agents/HANDOFF.md","kind":"markdown-table","from":"## 剩余未完成与遗留事项"}]}' >"$BASE_U/.agents/guardrails.json"
 CTX13="$(run "$BASE_W" | ctx_of)"
 chk "A13 双落点时 .agents/ 优先" "$(yn has "$CTX13" '来自 .agents')" yes
 chk "A13b 且未混入 .zcode/ 的条目" "$(yn hasnt "$CTX13" '来自 .zcode')" yes
 
 # ---- 零配置开箱即用（v1.1.1）：以下三条是这次改动的守门人 ----
 
-# A15 删掉全部 guardrails.json，只留 handoff.md → 内置约定集自动生效
+# A15 删掉全部 guardrails.json，只留 .agents/HANDOFF.md（约定默认的账本载体）→ 内置约定集自动生效
 rmp "$BASE_U/.agents/guardrails.json"
 rmp "$BASE_U/.zcode"
 CTX15="$(run "$BASE_W" | ctx_of)"
@@ -172,14 +180,13 @@ set_rules '{"version":1,"entrypoints":[]}'
 chk "A16 entrypoints: [] → 明确不注入" "$(run "$BASE_W")" ""
 
 # A17 约定默认的 from 缺省 = 第一个二级标题（fixture 里是文件第 3 行，即 index 2）
-#     ⇒ 这条同时守住 buildTableBlock 的 fromIsSecondLevelHeading 对齐（错了会变成 handoff.md:1-）
+#     ⇒ 这条同时守住 buildTableBlock 的 fromIsSecondLevelHeading 对齐（错了会变成 .agents/HANDOFF.md:1-）
 rmp "$BASE_U/.agents/guardrails.json"
 CTX17="$(run "$BASE_W" | ctx_of)"
-chk "A17 约定默认区间从首个二级标题起" "$(yn has "$CTX17" 'handoff.md:3-')" yes
+chk "A17 约定默认区间从首个二级标题起" "$(yn has "$CTX17" '.agents/HANDOFF.md:3-')" yes
 
 # A14 阈值合流：hook 的体量摘要数值 == python 脚本对同一仓库的共同子集
 # （这条是 §0「分开做两份必然漂移」的守门人：一旦两边算法分叉，这里立刻红）
-PY="${PY:-python}"
 BUDGET_PY="$PLUGIN/../../skills/doc-protocol/assets/check-doc-budget.py"
 if [ -f "$BUDGET_PY" ]; then
   set_rules '{"version":1,"entrypoints":[{"id":"budget","kind":"budget","config":"doc-budget.json"}]}'
@@ -187,10 +194,10 @@ if [ -f "$BUDGET_PY" ]; then
   PYJ="$("$PY" "$BUDGET_PY" --root "$BASE_W" --quiet 2>/dev/null)"
   pyv() { printf '%s' "$PYJ" | "$PY" -c "import json,sys;o=json.load(sys.stdin)['report'];print($1)"; }
   chk "A14 handoff 行数一致" \
-    "$(printf '%s' "$HKB" | grep -o 'handoff [0-9]* 行' | grep -o '[0-9]*')" \
+    "$(printf '%s' "$HKB" | grep -o 'HANDOFF [0-9]* 行' | grep -o '[0-9]*')" \
     "$(pyv "o['documents']['handoff']['lines']")"
   chk "A14 handoff 字节一致" \
-    "$(printf '%s' "$HKB" | grep -o 'handoff [0-9]* 行/[0-9]* B' | grep -o '[0-9]* B' | grep -o '[0-9]*')" \
+    "$(printf '%s' "$HKB" | grep -o 'HANDOFF [0-9]* 行/[0-9]* B' | grep -o '[0-9]* B' | grep -o '[0-9]*')" \
     "$(pyv "o['documents']['handoff']['bytes']")"
   chk "A14 AGENTS 字节一致" \
     "$(printf '%s' "$HKB" | grep -o 'AGENTS [0-9]* B' | grep -o '[0-9]*')" \
@@ -212,8 +219,8 @@ fi
 if [ -f "$BUDGET_PY" ]; then
   DP2="$BASE_U/dp2"; DP2_W="$BASE_W/dp2"
   rmp "$DP2"
-  mkdir -p "$DP2/.zcode"
-  cat >"$DP2/handoff.md" <<'MD'
+  mkdir -p "$DP2/.zcode" "$DP2/.agents"
+  cat >"$DP2/.agents/HANDOFF.md" <<'MD'
 # handoff dp2
 
 ## A
@@ -252,25 +259,25 @@ fi
 echo "-- B 组（以下每条都必须「变异后行为改变」）--"
 
 # B1 statuses 收窄 → 🟡/⏳ 消失
-set_rules '{"version":1,"entrypoints":[{"id":"l","label":"账本","file":"handoff.md","kind":"markdown-table","from":"## 剩余未完成与遗留事项","statuses":["🔴"]}]}'
+set_rules '{"version":1,"entrypoints":[{"id":"l","label":"账本","file":".agents/HANDOFF.md","kind":"markdown-table","from":"## 剩余未完成与遗留事项","statuses":["🔴"]}]}'
 CTXB1="$(run "$BASE_W" | ctx_of)"
 chk "B1 statuses=[🔴] → 只剩 🔴" \
   "$(case "$CTXB1" in *🟡*) echo no ;; *⏳*) echo no ;; *🔴*) echo yes ;; *) echo no ;; esac)" yes
 
 # B2 from 不存在 → 从文件头起、被第一个标题截断 ⇒ 可预测地退化为空输出（不抛错）
-set_rules '{"version":1,"entrypoints":[{"id":"l","label":"账本","file":"handoff.md","kind":"markdown-table","from":"## 不存在的标题","maxRows":5}]}'
+set_rules '{"version":1,"entrypoints":[{"id":"l","label":"账本","file":".agents/HANDOFF.md","kind":"markdown-table","from":"## 不存在的标题","maxRows":5}]}'
 CTXB2="$(run "$BASE_W" | ctx_of)"
 chk "B2 from 不存在 → 可预测退化为空、不抛错" "$CTXB2" ""
 
 # B3 无状态行 → 计数（fixture 里恰 1 行完全无状态符号）
-set_rules '{"version":1,"entrypoints":[{"id":"l","label":"账本","file":"handoff.md","kind":"markdown-table","from":"## 剩余未完成与遗留事项"}]}'
+set_rules '{"version":1,"entrypoints":[{"id":"l","label":"账本","file":".agents/HANDOFF.md","kind":"markdown-table","from":"## 剩余未完成与遗留事项"}]}'
 CTXB3="$(run "$BASE_W" | ctx_of)"
 chk "B3 无状态行被计数（1 行未列出）" "$(yn has "$CTXB3" '另有 1 行无状态符号未列出')" yes
 chk "B3b ✅ 行不算「无状态」（有符号、只是被过滤）" \
   "$(if printf '%s' "$CTXB3" | grep -q '另有 2 行'; then echo no; else echo yes; fi)" yes
 
 # B4 maxChars 极小 → 汇总行仍完整、JSON 仍合法
-set_rules '{"version":1,"entrypoints":[{"id":"l","label":"账本","file":"handoff.md","kind":"markdown-table","from":"## 剩余未完成与遗留事项","maxChars":10}]}'
+set_rules '{"version":1,"entrypoints":[{"id":"l","label":"账本","file":".agents/HANDOFF.md","kind":"markdown-table","from":"## 剩余未完成与遗留事项","maxChars":10}]}'
 RAW4="$(run "$BASE_W")"
 chk "B4 极小 maxChars → JSON 仍合法" \
   "$(printf '%s' "$RAW4" | "$NODE" -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{JSON.parse(s);process.stdout.write("yes")}catch{process.stdout.write("no")}})')" yes
@@ -279,9 +286,9 @@ chk "B4b 含空展示提示（0 条 + 汇总行）" "$(yn has "$(printf '%s' "$R
 # B5 变异：约定默认的「全有或全无」闸 —— 删掉账本载体后，整个默认集必须静默。
 #    （若闸只加在账本条上，AGENTS.md 还在 ⇒ 体量行仍会输出，这条立刻红。）
 rmp "$BASE_U/.agents/guardrails.json"
-mvp "$BASE_U/handoff.md" "$BASE_U/handoff.bak"
+mvp "$BASE_U/.agents/HANDOFF.md" "$BASE_U/.agents/HANDOFF.bak"
 chk "B5 删掉账本载体 → 约定默认整体静默" "$(run "$BASE_W")" ""
-mvp "$BASE_U/handoff.bak" "$BASE_U/handoff.md"
+mvp "$BASE_U/.agents/HANDOFF.bak" "$BASE_U/.agents/HANDOFF.md"
 
 echo
 echo "== 结果：PASS=$PASS FAIL=$FAIL =="
