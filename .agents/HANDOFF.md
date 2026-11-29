@@ -15,7 +15,7 @@
 | 🟡 挂起 | impeccable 上游 issue 跟进 | 二十二 | 已提交 [#1470](https://github.com/pbakaus/impeccable/issues/1470)（Open，needs triage）；触发线=上游回复或要求拆分时处理 | 草稿存 [docs/upstream/impeccable-detector-issue-draft-2026-11-14.md](../docs/upstream/impeccable-detector-issue-draft-2026-11-14.md) |
 | 🟡 挂起 | taste-skill 轨二（slop 审计/重设计）+ description 自动触发观察 | 二十三 | 触发线=用户想跑轨二，或下次真实建站会话顺带记录是否自动触发（显式触发名已实证 `taste-skill:design-taste-frontend`） | 夹具在 `D:\Code\taste-skill-test\slop-sample.html`；§23 补记3 |
 | 🟡 挂起 | ZCode 原生 Project Memory 开关与 memory-loop 职责重叠，二选一 | 归档·七 | 触发线=用户点名处理。原生项在 `Settings → General → Memory`（默认关），不可浏览不可清除；memory-loop 的产物可 review 可入库 | 从归档主题节「七、遗留问题」并回；原文=archive/handoff-topic-sections-2026-10.md |
-| ⏳ 验证点 | GUI 更新到 ml 1.0.6 / pg 1.1.7 后，healthcheck A/B 面转绿 | 28 | 过期判据=下轮定时体检（每 2 天）仍红则升级 🔴；验收含 `/memory-loop status` 读出 `memoryDir` = `.agents/memory` 且 pending 数与候选行数一致 | 1.0.5/1.1.6 的 ⏳ 已达成（激活口径实查），其冷层投影行 11-29 补录；本轮为 CLI 修复 |
+| ⏳ 验证点 | GUI 更新到 ml 1.1.0 后，healthcheck A/B 面转绿（pg 1.1.7 已达标） | 29 补记2 | 过期判据=下轮定时体检（每 2 天）仍红则升级 🔴；验收=`/memory-add` 写一条事实后 `pending` 能列出、新会话开场出现「待蒸馏 1 条」、`/memory-loop` 跑完收件箱清空 | pg 1.1.7 已达标（A 面激活口径 + B 面逐字节实查），冷层投影随本行落地 |
 | 🔴 待办 | doc-budget.json 派生节路径不跟随交接文档：仓库只声明 `documents[].path` 时，账本 / 补记 / 段头检查仍读默认路径而静默跳过，钩子的零配置注入也不生效 | 29 | 触发线=有仓库把交接文档放在非默认位置，或下次改 project-guardrails 时一并做（python 与钩子 `defaultSpecs` 让未显式指定 path 的三节继承交接文档路径，需 bump）；此前靠 README 说明兜底 | 实证=验证用例 D（三项全 `[未检]`、exit 0）；三个仓目前都没踩到 |
 
 ---
@@ -359,3 +359,28 @@ stock 短语 / 无出处 proof-figure / 感叹号）。测试流程、验收口�
 **遗留（入账本）**：`doc-budget.json` 的派生节路径不跟随交接文档——仓库只声明 `documents[].path` 时，账本 / 补记 / 段头检查与钩子的零配置注入都不会跟过去。目前三个仓都没踩到（都显式声明或用默认），暂以 README 说明兜底。
 
 **账本对账**：新增 🔴 1 行（派生节路径继承）；⏳（ml 1.0.6 / pg 1.1.7）保留；补录 11-28 ⏳ 的冷层投影行。
+
+**补记1（记忆候选调研，同日）**：用户要求对照 mem0、Supermemory 等项目，确认 `candidates.jsonl` 真实存放的数据格式与内容有没有问题。只读审计 + 查官方文档 / 源码 / 论文，未改任何代码。
+
+- **实测**（三仓共 511 条、约 490 KB，0 坏行）：`summary` 是回复前 400 字符压平后的开头——zcode-plugin 11 条、OpenScriptWriter 69 条、stock-agent 431 条里，被截在半句的分别占 100% / 95% / 93%。产出比：stock-agent 274 条候选蒸出 3 条事实，另两仓从未蒸馏。去重在实践中有效（无重复、无指纹碰撞）。两处疑似密钥样式经字符结构核对是误报（一处是接口文档示例网址，一处是解释性文字）。
+- **字段与生命周期**：无 schema 版本；`cwd` 是机器相关的绝对路径；`session_id` 跨设备无意义；没有来源（提交号 / 文件）；只增不减（全局源 582 条，其中约 70 条属于没有消费方的项目）；开场每次全量读一遍候选文件。
+- **对照结论**：成熟项目存的都是**提取出的事实**（由模型或 agent 自己写），原文只作可追溯的来源单独保存（Zep 的 episodes、Supermemory 的 chunks），没有一家存「回复开头」。mem0 新版改成只追加 + 检索时排序，并在文档里明说「原样存入会产生重复」——那正是候选文件现在的模式。Letta Code 的 MemFS 把长期记忆放进属于 agent 的 git 仓库（根目录文件常驻上下文、子目录按需加载），与本项目「记忆随 git 同步」方向一致。官方 MCP 记忆服务同样是 JSONL 文件，但每次整文件原子重写、带锁、有上限。
+- **判断**：蒸馏层（MEMORY.md）方向没问题；候选层是薄弱环节——抓什么（回复开头）、怎么抓（关键词命中）、怎么收尾（从不清理）三处都要改，且不该在公开仓里入库。
+- **本机现存的 agentmemory**（`~/.agentmemory/standalone.json`，129 条）自 10-11 起未再更新，无一条被修订过，28 条开头是进度 / 断点字样——机器本地、不同步，实际已停用。
+
+**账本对账**：新增 🔴 2 行（公开仓原始候选入库、候选格式重做）。
+
+**补记2（记忆候选改制落地，同日）**：用户就补记 1 的判断拍了三项——原始候选不提交，但换环境不能影响开发，若会则区分公开 / 私有仓；候选改为 agent 自己写事实；存量候选蒸馏。
+
+- **换环境的评估**：旧设计下不提交没有影响——候选是回复片段，新环境少一份低信噪比的原料而已。改制后反过来：候选本身就是事实，不入 git 就等于「某台机器上写了、还没蒸馏的事实」换机即丢，而且只能在那台机器上蒸。所以确有影响，按仓库可见性分流：**公开仓**（本仓）收件箱与旧版产物都不入库，只提交蒸馏后的 `MEMORY.md`；**私有仓**（stock-agent、OpenScriptWriter）`.agents/memory/` 整目录入库。
+- **memory-loop 1.1.0**：取消自动抓取——Stop 钩子的 ingest 连文件一起删除，用户级上游钩子 `~/.zcode/hooks/stop-memory.js` 置 `DISABLED`（文件保留，可回滚）。`/memory-add` 把一条事实写进 `.agents/memory/inbox/<sha256 前 16 位>.json`，一条一个文件（跨设备无合并冲突），字段 `type` / `fact` / `evidence` / `files` / `ts`；同 id 重复提交只补缺失的 evidence 与 files，不覆盖。`/memory-loop`：`status` → `pending` → 逐条判 → 写 `MEMORY.md` → `clear-inbox`。开场注入 = `MEMORY.md` + 待蒸馏条数 + 一行「收尾时写事实」的提示。两条命令原先留 `<本插件根>` 占位，等于让模型去猜缓存目录（可能挑到旧版本），改为从安装注册表 `installed_plugins.json` 取激活版本路径。测试 45 条，逮到两个真 bug（重复提交覆盖原记录、清空后目录没删）。
+- **存量蒸馏**（三仓未蒸馏的候选逐条读完，候选项再对文档核实）：stock-agent 157 → 4 条事实（含 2 条指针）+ 1 条用户偏好；OpenScriptWriter 69 → `MEMORY.md` 建档；本仓 11 → 0 条，全是回复开头。旧 `candidates.jsonl` / `state.json` 三仓出库。
+- **过渡期防护**：安装态还是 ml 1.0.6，旧 Stop 钩子会继续往三仓生成旧版文件——两个私有仓的 `.gitignore` 补上这两个文件名，避免被 `git add -A` 带进库。
+- **顺手修的**：链接检查扫到 stock-agent 退役墓碑 `REFACTOR_PROGRESS.md` 的三条去向链接指空（两条是 11-28 迁移造成的，一条自 09-11 起即失效），已改指新位置；同仓 `docs/architecture/` 内 47 条跨子目录链接指空属既有债务，已入该仓账本。
+- **验证**：tests 45 / bash 套件 42 / 审计 0 ERROR / `healthcheck --ci` PASS；三仓体量闸 exit 0（stock-agent `AGENTS.md` 贴上限）；链接：本仓 43 个全通、OpenScriptWriter 75 个全通。本机 healthcheck 的 A、B 两面因 ml 1.1.0 待 GUI 更新而红（预期）。
+- **遗留**：
+  1. **提交历史里的原始候选**。本仓 11 条在未推送的 `2e32ca5` 里，一推就进公开仓历史；stock-agent 431 条在未推送的 `88ff58e0` 里（私有远端）；OpenScriptWriter 69 条已随 `01b649d` 推送（私有远端）。现在抹掉还来得及——改写未推送的本地提交（本仓 4 个、stock-agent 2 个），文档里的提交锚点要跟着换。内容经审计无密钥值、无用户目录路径，是否改写待拍板。
+  2. GUI 更新到 ml 1.1.0 之前，`/memory-add` 命令不存在（⏳ 行）。
+  3. ZCode 自带的项目记忆 `~/.zcode/cli/memories/` 仍是机器本地，不在这次范围内。
+
+**账本对账**：🔴 2 行落冷层；⏳ 行改为 ml 1.1.0，pg 1.1.7 的达成单独投影一行。三仓改动未提交，等拍板。

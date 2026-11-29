@@ -20,7 +20,7 @@ The repository root **is itself a ZCode local plugin marketplace**: add this dir
 | Plugin | Version | Kind | One-liner |
 |---|---|---|---|
 | [`skill-forge`](plugins/skill-forge/README.md) | 1.1.6 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
-| [`memory-loop`](plugins/memory-loop/README.md) | 1.0.6 | mechanism · memory | Consume memory candidates → split per project → distill → re-inject distilled memory at session start |
+| [`memory-loop`](plugins/memory-loop/README.md) | 1.1.0 | mechanism · memory | The agent writes durable facts into a candidate inbox at close-out → distill into `MEMORY.md` on demand → re-inject at session start |
 | [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.7 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
 | [`impeccable`](plugins/impeccable/README.md) | 4.9.1 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
 | [`taste-skill`](plugins/taste-skill/README.md) | 2.5.1 | capability · design | ZCode adaptation of upstream [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill): anti-mediocre company-site methodology + Stop completion gate (GATE: PASS) |
@@ -35,11 +35,11 @@ When a task took 5+ steps, bypassed a non-obvious pitfall, or settled a conventi
 
 #### memory-loop — closing the memory loop
 
-ZCode's memory candidates are write-only (`memory-candidates.jsonl` grows forever, no consumer). This plugin is the **consumer**: at `Stop` it splits candidates per project (by `cwd`) and deduplicates; after manual distillation it re-injects at `SessionStart`.
+Keeps the facts that no document records but every session re-learns with the repo: at close-out the agent writes facts into `<repo>/.agents/memory/inbox/` (one file per fact, duplicates collapse automatically), `/memory-loop` distills them into `MEMORY.md`, and every new session gets `MEMORY.md` injected. **No automatic capture** — the old "first 400 characters of the reply" candidate approach is retired (of 511 candidates across three repos, over 90% were truncated report openings; the first batch of 274 yielded 3 facts).
 
-- **Commands**: `/memory-loop` (distillation helper)
-- **Hooks**: `Stop` (split) + `SessionStart` (inject distilled `MEMORY.md`)
-- **Prerequisite**: some upstream hook writing candidates (default inbox `~/.zcode/hooks/memory-candidates.jsonl`); without one it silently does nothing
+- **Commands**: `/memory-add` (write one fact candidate) · `/memory-loop` (distill; `status` to look only)
+- **Hooks**: `SessionStart` (inject `MEMORY.md` + pending count + a one-line "write facts at close-out" reminder)
+- **In git**: commit `MEMORY.md`; the `inbox/` may be committed in private repos (undistilled facts survive a device change, and concurrent writes from several devices never conflict) and **should be ignored in public repos**
 
 #### project-guardrails — per-project guardrails
 
@@ -117,7 +117,7 @@ bash plugins/project-guardrails/test/entrypoints.test.sh   # hook regression (ze
 
 Single-user plugins get no bug reports from the outside, so hooks ship **lightweight telemetry**: every emit/pass appends one line to `~/.zcode/hooks/plugin-telemetry.jsonl` (auto-rotated at 512KB / 2000 lines, local file only, nothing leaves the machine; `PLUGIN_TELEMETRY=off` disables). GitHub Actions runs the same healthcheck weekly (see `.github/workflows/health.yml`, Chinese) alongside a local scheduled check.
 
-**Agent doc-face convention (2026-11-28)**: handoff at `.agents/HANDOFF.md`, milestones at `.agents/history.md` (a single file — no `history/` directory), cold archive at `.agents/archive/`, memory at `.agents/memory/` (memory-loop; the whole directory is committed so memory syncs with the repo across machines) — `.agents/` is the cross-agent shared directory, and config (guardrails.json) lives there too. If an older repo keeps its handoff elsewhere, point `documents[].path` and `ledger.path` in `doc-budget.json` at it (both the plugins and the budget gate read it); `addenda.path` / `segmentHeader.path` must point to the same file too, or those two checks silently don't run and the gate summary prints `[未检]` (not inspected).
+**Agent doc-face convention (2026-11-28)**: handoff at `.agents/HANDOFF.md`, milestones at `.agents/history.md` (a single file — no `history/` directory), cold archive at `.agents/archive/`, memory at `.agents/memory/` (memory-loop: the distilled `MEMORY.md` is committed so memory syncs with the repo across machines; the candidate inbox `inbox/` may be committed in private repos and should be ignored in public ones) — `.agents/` is the cross-agent shared directory, and config (guardrails.json) lives there too. If an older repo keeps its handoff elsewhere, point `documents[].path` and `ledger.path` in `doc-budget.json` at it (both the plugins and the budget gate read it); `addenda.path` / `segmentHeader.path` must point to the same file too, or those two checks silently don't run and the gate summary prints `[未检]` (not inspected).
 
 ## Why these plugins
 
@@ -125,7 +125,7 @@ ZCode's system-prompt pipeline is solid; what it lacks is **programmability and 
 
 | ZCode native | Consequence | Filled by |
 |---|---|---|
-| Memory candidates are write-only | No consumer at all | `memory-loop` |
+| Durable facts have no home (rules, progress and details each have a carrier; environment quirks and external-system behavior do not) | Re-learned in every session | `memory-loop` |
 | Project-owned constraints are hard to gate in (workspace hooks trust gate) | Constraints can't reach tool calls | `project-guardrails` |
 | Experience never distills; skill library unobserved | Same pitfalls re-hit; budget overflow kills auto-trigger | `skill-forge` |
 

@@ -1,18 +1,6 @@
 {
-  "description": "memory-loop hooks: ingest memory candidates into the project on Stop (pure side effect, no context injected), recall distilled memory on SessionStart.",
+  "description": "memory-loop hooks: on SessionStart, inject the distilled MEMORY.md, the pending-candidate count, and a one-line reminder of how to add facts. There is no automatic capture: the agent writes fact candidates itself via /memory-add.",
   "hooks": {
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "process",
-            "command": "node",
-            "args": ["${ZCODE_PLUGIN_ROOT}/hooks/ingest-candidates.mjs"],
-            "timeoutMs": 8000
-          }
-        ]
-      }
-    ],
     "SessionStart": [
       {
         "matcher": "startup|resume|clear|compact",

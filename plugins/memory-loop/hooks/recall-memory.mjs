@@ -1,20 +1,26 @@
-// SessionStart 钩子 —— 把项目级蒸馏记忆注入上下文。
+// SessionStart 钩子 —— 把项目级蒸馏记忆注入上下文，并提示怎样新增事实。
 //
-// 这是「记忆闭环」里唯一真正让记忆**生效**的一步：ZCode 没有别的入口能让
+// 注入三样东西：
+//  1. <memoryDir>/MEMORY.md —— 蒸馏后的长期记忆（截断到 MAX_CHARS），有内容才发
+//  2. 一句待蒸馏提示 —— 仅当收件箱里有候选时
+//  3. 一句「怎样新增事实」的提示 —— 每次都发。候选由 agent 在收尾时自己写（/memory-add），
+//     不写这一句，agent 不知道有这条通道，事实就永远进不来
+//
+// 这里是「记忆闭环」里唯一真正让记忆**生效**的一步：ZCode 没有别的入口能让
 // 外部往上下文里塞内容（`outputStyles` 属于 diagnosticOnly，插件改不了系统提示）。
-//
-// 注入两样东西，都只在有内容时才发：
-//  1. <repo>/.zcode/memory/MEMORY.md —— 蒸馏后的长期记忆（截断到 MAX_CHARS）
-//  2. 一句待办提示 —— 仅当存在未蒸馏候选时
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readStdinAsync, field, emitContext, emitPass } from "./lib/io.mjs";
 import { resolveProject } from "./lib/project.mjs";
-import { readJsonl, readState } from "./lib/store.mjs";
+import { listInbox } from "./lib/store.mjs";
 
 // 注入越多越占上下文预算，默认 4000 字符。
 const MAX_CHARS = Number(process.env.MEMORY_LOOP_MAX_CHARS) || 4000;
+
+const ADD_HINT =
+  "[memory-loop] 本轮若得到值得长期保留的事实（可复用的口径 / 非显然的坑及根因 / 外部系统与环境事实 / 用户偏好），" +
+  "收尾时用 /memory-add 写入候选；进度、数字、一次性过程不记。";
 
 const payload = await readStdinAsync();
 
@@ -31,9 +37,6 @@ try {
 if (ctx.isHome) emitPass();
 
 const memFile = join(ctx.memoryDir, "MEMORY.md");
-const candFile = join(ctx.memoryDir, "candidates.jsonl");
-const stateFile = join(ctx.memoryDir, "state.json");
-
 const parts = [];
 
 if (existsSync(memFile)) {
@@ -45,21 +48,22 @@ if (existsSync(memFile)) {
   }
   if (mem) {
     if (mem.length > MAX_CHARS) {
-      mem = `${mem.slice(0, MAX_CHARS)}\n…（已截断，完整内容见 ${memFile}）`;
+      // 尽量截在行边界上，别把最后一条事实切成半句
+      const cut = mem.lastIndexOf("\n", MAX_CHARS);
+      mem = `${mem.slice(0, cut > MAX_CHARS * 0.8 ? cut : MAX_CHARS)}\n…（已截断，完整内容见 ${memFile}）`;
     }
     parts.push(`[memory-loop] 本项目长期记忆（${memFile}）:\n${mem}`);
   }
 }
 
-// 只有「有新的、还没蒸馏的候选」时才提示，避免每次开会话都唠叨。
-const candCount = readJsonl(candFile).length;
-const distilled = Number(readState(stateFile, { distilled: 0 }).distilled) || 0;
-if (candCount > distilled) {
+// 只有「有还没蒸馏的候选」时才提示，避免每次开会话都唠叨。
+const pending = listInbox(ctx).length;
+if (pending > 0) {
   parts.push(
-    `[memory-loop] 有 ${candCount - distilled} 条未蒸馏候选（共 ${candCount} 条，${candFile}）。` +
-      `需要时运行 /memory-loop 蒸馏进 MEMORY.md —— 不运行也没关系，不影响当前任务。`
+    `[memory-loop] 收件箱有 ${pending} 条待蒸馏的事实候选（${join(ctx.memoryDir, "inbox")}）。` +
+      `需要时运行 /memory-loop 蒸馏进 MEMORY.md —— 不运行也没关系，不影响当前任务。`,
   );
 }
 
-if (parts.length === 0) emitPass();
+parts.push(ADD_HINT);
 emitContext("SessionStart", parts.join("\n\n"));

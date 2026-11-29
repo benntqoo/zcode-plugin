@@ -1,112 +1,120 @@
 # memory-loop
 
-闭合 ZCode 的**记忆回路** —— 把钩子收集的「记忆候选」变成会话开始时真的会被读到的长期记忆。
+让「值得长期保留的事实」跟着仓库走：agent 在收尾时把事实写进候选收件箱，按需蒸馏成 `MEMORY.md`，
+新会话开场自动注入。`MEMORY.md` 随 git 走，换设备 clone 即得。
 
 ## 它补的是哪个缺口
 
-ZCode 的记忆链路上缺了**消费者**：
+项目知识散在三处：规则在 `AGENTS.md`、进度在 HANDOFF、细节在 docs。
+还有一类东西哪都不放 ——**文档没写、但换个会话还会再踩的东西**：环境怪癖、接口的真实行为、
+踩过的坑、用户的口味。不记，就每个新会话重踩一遍。
 
 ```
-stop-memory.js 钩子 ──写出──▶ memory-candidates.jsonl ──✗ 没有任何东西读它
-   （生产者，每轮跑）              （256 KB / 276 条，只增不减）
+/memory-add   ──写入──▶  inbox/<指纹>.json   ──/memory-loop 蒸馏──▶  MEMORY.md   ──SessionStart──▶  新会话
+（agent，收尾时）        一条事实一个文件          （人工触发，模型判断）        （随仓库提交）
 ```
 
-上游那个钩子只做**机械**判断：命中「文件改动 / 决策」信号，就把回复的前 400 字追加进 jsonl。
-于是文件里是**原始回复片段**，不是记忆 —— 而且 ZCode 原生根本不读它。
+**不做自动抓取。** 早期版本在每轮结束时截「回复的前 400 字」当候选：实测三个仓库 511 条候选里
+九成以上是被截断的汇报开头，头一批 274 条只蒸出 3 条事实。候选必须由读得懂内容的一方来写 —— 那是 agent 自己。
 
-本插件补上后半段：
+## 数据落点
 
-| 阶段 | 谁做 | 做什么 |
+全部在 `<repo>/.agents/memory/`（仓库可用 `.agents/guardrails.json` 的 `memory.dir` 改目录，
+仅收仓库内相对路径）：
+
+```
+<repo>/.agents/memory/
+├── MEMORY.md          蒸馏后的长期记忆 —— SessionStart 注入这个
+└── inbox/             事实候选，一条一个文件（文件名 = 内容指纹，同文自动去重）
+    └── <指纹>.json    {id, ts, type, fact, evidence?, files?}
+```
+
+**入不入库**：
+
+| 文件 | 私人仓库 | 公开仓库 |
 |---|---|---|
-| ① 分流 | `Stop` 钩子（自动） | 按候选里的 `cwd` 找到所属项目 → 写进各仓库的 `.agents/memory/candidates.jsonl`，按内容指纹去重 |
-| ② 蒸馏 | `/memory-loop` 命令（手动） | 模型读候选 → 判断哪些值得长期保留 → 整理进 `MEMORY.md` |
-| ③ 注入 | `SessionStart` 钩子（自动） | 把 `MEMORY.md` 注入上下文 —— **这是唯一让记忆真正生效的一步** |
+| `MEMORY.md` | 提交 | 提交 —— 它就是你要公开的项目记忆 |
+| `inbox/` | 建议提交：未蒸馏的事实换设备也在；一条一个文件，多台设备同时写也不会合并冲突 | **不要提交**：未复核的内容不进公开仓（把 `.agents/memory/inbox/` 加进 `.gitignore`） |
 
-② 之所以是手动的：脚本没法判断「这条值不值得记」。把语义判断写死成启发式，只会产出噪音。
+公开仓里未蒸馏的候选只在本机 —— 换设备前先跑一次 `/memory-loop`。
 
 ## 安装
 
-在市场里 Install `memory-loop` → **开新会话**（hook 配置是启动时快照）。
+仓库根本身是市场源（见根 [README](../../README.md)）：**Settings → Plugins → Add marketplace**
+指向本仓库目录 → 对 `memory-loop` 点 **Install** → **开新会话**。
 
-默认对接上游 `~/.zcode/hooks/memory-candidates.jsonl`。那个文件不存在，本插件也不会报错，
-只是什么都不做 —— 装错了不会坏事。
+想让 agent 每个会话都记得「收尾时写事实」，在各仓库的 `AGENTS.md` 加一行（开场钩子也会提示一次）：
+
+```markdown
+- 收尾时把值得长期保留的事实（可复用口径 / 非显然的坑及根因 / 外部系统与环境事实 / 用户偏好）
+  且没写进 AGENTS.md / docs / HANDOFF 的，用 `/memory-add` 写入候选；进度与数字不记。
+```
 
 ## 命令
 
 | 命令 | 作用 |
 |---|---|
-| `/memory-loop` | 读候选 → 蒸馏 → 写 `MEMORY.md` → 推进蒸馏游标 |
-| `/memory-loop status` | 只看候选数 / 现有记忆 / 蒸馏进度，不改文件 |
+| `/memory-add <事实>` | 把一条事实写进收件箱（类型、来源、什么该写什么不该写见命令说明） |
+| `/memory-loop` | 读候选 → 逐条判断 → 蒸馏进 `MEMORY.md` → 清空收件箱 |
+| `/memory-loop status` | 只看待蒸馏条数 / 现有记忆规模，不改文件 |
 
-## 数据落点
+手动脚本入口（`<plugin>` = 本插件安装目录）：
 
-全部在**项目内**，统一放在 `<repo>/.agents/memory/`（2026-11-28 统一约定）——**整目录入 git 随仓库同步**：
-候选、蒸馏结论、游标一并走版本控制，换设备 clone 即得全部记忆，不再有「记忆被 gitignore 丢在旧机器」的问题。
-`.agents/` 是跨 agent 共享目录（doc-protocol / project-guardrails 的配置也在这里），实测不会被常见 gitignore 挡住。
-
-仓库可用 `.agents/guardrails.json`（回退 `.zcode/guardrails.json`）的 `memory.dir` 覆盖目录
-（仅收仓库内相对路径；绝对路径 / 盘符 / `..` 一律拒绝回退默认）：
-
-```jsonc
-{ "memory": { "dir": "docs/memory" } }
+```bash
+node <plugin>/hooks/lib/project.mjs status                                   # {root, memoryDir, pending, memory}
+node <plugin>/hooks/lib/project.mjs add --type pitfall --evidence "abc1234" <<'FACT'
+ClickHouse 的 rand() 没有种子，每次抽样都不同；要可复现就用带固定键的 cityHash64。
+FACT
+node <plugin>/hooks/lib/project.mjs pending                                 # 每行一条待蒸馏候选
+node <plugin>/hooks/lib/project.mjs clear-inbox                             # 蒸馏完成后清空
 ```
 
-```
-<repo>/.agents/memory/
-├── candidates.jsonl   ① 的输出：本项目相关的候选（去重后）
-├── MEMORY.md          ② 的输出：蒸馏后的长期记忆（SessionStart 注入这个）
-└── state.json         蒸馏游标 {"distilled": N} —— SessionStart 用它决定要不要提示
-```
+类型：`convention`（口径 / 约定）· `pitfall`（坑，含根因）· `fact`（外部系统与环境事实）·
+`preference`（用户偏好）· `pointer`（真值指针）。
 
-从旧布局（`.zcode/memory/`，曾建议 gitignore）迁移：把整个目录 `mv` 到 `.agents/memory/` 即可，
-游标重建由内容指纹去重兜底，不会产生重复条目。
+## 钩子
 
-唯一的例外是**消费游标** `ingest-state.json`，放在插件数据目录
-（`~/.zcode/cli/plugins/data/memory-loop@zcode-plugin/`）。
-放那里的理由：它是纯粹的机械进度，一旦丢失只需重扫一遍源文件 ——
-项目侧的内容指纹去重会兜住，不会产生重复条目。**重装插件会清空它，这是设计允许的。**
+只有一条：`SessionStart`（`startup|resume|clear|compact`）注入
+
+1. `MEMORY.md`（上限 4000 字符，超了截在行边界并注明）；
+2. 收件箱有待蒸馏候选时的一句提示；
+3. 一句「收尾时用 `/memory-add` 写事实」的提醒 —— 每次会话都发。没有它，agent 不知道有这条通道。
 
 ## 配置
 
-用环境变量覆盖（不需要项目级配置）：
-
-| 变量 | 默认 | 说明 |
+| 项 | 默认 | 说明 |
 |---|---|---|
-| `MEMORY_LOOP_SOURCE` | `~/.zcode/hooks/memory-candidates.jsonl` | 候选源文件 |
-| `MEMORY_LOOP_MAX_CHARS` | `4000` | SessionStart 单次注入上限，超出则截断并注明原文位置 |
-
-记忆目录不用环境变量配 —— 走项目级 `guardrails.json` 的 `memory.dir`（见上「数据落点」），跟着仓库走。
+| `MEMORY_LOOP_MAX_CHARS` | `4000` | SessionStart 单次注入上限（环境变量） |
+| `guardrails.json` → `memory.dir` | `.agents/memory` | 记忆目录（项目级，跟着仓库走；仅收仓库内相对路径） |
 
 ## 怎么验证它在工作
 
 ```bash
-# 1. 分流有没有发生（跑过至少一轮会话后）
-ls <repo>/.agents/memory/candidates.jsonl
-
-# 2. 消费游标
-cat ~/.zcode/cli/plugins/data/memory-loop@zcode-plugin/ingest-state.json
-
-# 3. 注入有没有发生：开新会话，顶部应出现 [memory-loop] 前缀的一段
+ML=<plugin>/hooks/lib/project.mjs
+node "$ML" status                                   # pending / memory 应与实际一致
+node "$ML" add --type fact --fact "冒烟测试，可删"    # 应返回 added:true，pending +1
+node "$ML" pending                                  # 应列出刚写的那条
+node "$ML" clear-inbox                              # 清掉冒烟测试
 ```
+
+再开新会话：顶部应出现 `[memory-loop]` 前缀的一段（至少有「收尾时用 `/memory-add` 写入候选」那一句）。
 
 ## 设计决策（为什么这么做）
 
-- **注入用 `SessionStart`，不用 `UserPromptSubmit`。** 后者每轮都跑，
-  把同一份记忆重复注入 N 次，纯粹烧上下文预算。
-- **`Stop` 钩子不注入任何上下文。** 它是纯副作用。在 `Stop` 上注入文本会干扰
-  模型对当轮回复的收尾（同事件的其他钩子已经在做这件事了）。
-- **同步执行而不是 `async: true`。** 状态必须落盘完成才返回；实测总耗时约 85 ms，
-  远低于 `timeoutMs`，不值得为它引入后台进程的复杂度。
-- **路径从 payload 的 `cwd` 现算。** 插件是全局生效的，写死路径必错。
-- **`cwd` 落在 home 时一律跳过。** 否则「项目专属」会变成「全局」，那是不可逆的污染。
-- **去重指纹只用 `signals + summary 前 200 字`。**
-  `ts` 和 `session_id` 每次不同，但它们不区分内容 —— 放进指纹就永远去不了重。
+- **候选由 agent 自己写，不做自动抓取。** 见上。
+- **一条事实一个文件。** 收件箱要在多台设备之间合并，追加式日志会在文件尾冲突。
+- **同文去重不覆盖。** 重复写入同一条事实时保留先写的那份，只把它缺的来源补上。
+- **蒸馏不自动化。** 一条候选该不该留、要不要并进已有条目、是不是已经过时，是语义判断。
+- **注入用 `SessionStart`，不用 `UserPromptSubmit`。** 后者每轮都跑，重复注入同一份记忆纯属烧上下文。
+- **路径只在钩子模块里定义。** 命令文件一律调钩子模块取路径 —— 写进 markdown 就是第二份真源。
+  （2026-11-28 出过一次：钩子改了目录、命令没改，蒸馏静默失效。）
+- **`cwd` 落在 home 时一律跳过。** 否则「项目专属」会变成「全局」。
+- **记忆只放文档没写的东西。** 规则在 AGENTS.md、进度在 HANDOFF、方法在 skill —— 这些进了记忆就是第二份真值。
 
-## 已知限制（未验证项，别当结论）
+## 从旧版（自动抓取）迁移
 
-- **装好后没有在真实会话里跑过。** 全部行为来自对钩子脚本的直接调用测试（35 项断言全过），
-  但「ZCode 真的会在每轮 Stop 时调用它」这一步还没有实测证据。
-- 上游 `stop-memory.js` 与本插件**没有耦合**：上游改了文件名或格式，本插件会静默失效
-  （读不到就当空）。这是刻意的 fail-open，但意味着**上游变更需要手动同步**。
-- 候选质量取决于上游的启发式 —— 上游那条「有改动信号 + 有路径」的判定比较宽松，
-  所以 `candidates.jsonl` 里会有不少本该丢掉的条目。蒸馏那一步要真的做筛选，别照搬。
+- 旧的 `<repo>/.zcode/memory/candidates.jsonl` 或 `.agents/memory/candidates.jsonl` 是「回复前 400 字」的
+  原始候选：跑一次 `/memory-loop` 把其中值得留的蒸进 `MEMORY.md`，然后删掉它和 `state.json`。
+- 升级前安装态还是旧版时，旧的 Stop 钩子会继续把这两个文件生成出来（本版不再读它们）。
+  把这两个文件名加进 `.gitignore`，免得被顺手提交。
+- 上游钩子 `~/.zcode/hooks/stop-memory.js` 已无消费方，可以停用。

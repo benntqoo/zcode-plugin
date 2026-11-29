@@ -38,3 +38,8 @@ __pycache__/
 plugins/impeccable/skills/impeccable/scripts/bin/
 
 .codegraph/
+
+# memory-loop 的事实候选收件箱与旧版原始候选：未复核内容不进公开仓，只提交蒸馏后的 MEMORY.md
+.agents/memory/inbox/
+.agents/memory/candidates.jsonl
+.agents/memory/state.json

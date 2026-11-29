@@ -20,7 +20,7 @@
 | 插件 | 版本 | 类型 | 一句话 |
 |---|---|---|---|
 | [`skill-forge`](plugins/skill-forge/README.md) | 1.1.6 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
-| [`memory-loop`](plugins/memory-loop/README.md) | 1.0.6 | 机制 · 记忆闭环 | 消费记忆候选 → 按 cwd 分流 → 蒸馏 → 会话开始自动注入 |
+| [`memory-loop`](plugins/memory-loop/README.md) | 1.1.0 | 机制 · 记忆闭环 | agent 收尾时把值得长期保留的事实写入候选收件箱 → 按需蒸馏进 `MEMORY.md` → 会话开始自动注入 |
 | [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.7 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
 | [`impeccable`](plugins/impeccable/README.md) | 4.9.1 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
 | [`taste-skill`](plugins/taste-skill/README.md) | 2.5.1 | 能力 · 设计 | 上游 [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) 的 ZCode 适配版：反平庸公司站建站方法论 + Stop 完成闸门（GATE: PASS） |
@@ -35,11 +35,11 @@
 
 #### memory-loop —— 记忆闭环
 
-ZCode 的记忆候选只写不读（`memory-candidates.jsonl` 只增不减）。本插件是它的**消费者**：Stop 时按 `cwd` 把候选分流到各项目并去重，人工蒸馏后于 SessionStart 注入。
+让「文档没写、但换个会话还会再踩」的事实跟着仓库走：agent 在收尾时把事实写进 `<repo>/.agents/memory/inbox/`（一条一个文件，同文自动去重），用 `/memory-loop` 蒸馏进 `MEMORY.md`，新会话开场自动注入。**不做自动抓取** —— 截「回复前 400 字」当候选的做法已废弃（实测三个仓库 511 条候选九成以上是被截断的汇报开头，头一批 274 条只蒸出 3 条事实）。
 
-- **命令**：`/memory-loop`（蒸馏辅助）
-- **钩子**：`Stop`（分流）+ `SessionStart`（注入蒸馏后的 `MEMORY.md`）
-- **前提**：需要上游某个钩子在写候选（默认对接 `~/.zcode/hooks/memory-candidates.jsonl`）；没有上游时不报错、什么也不做
+- **命令**：`/memory-add`（写一条事实候选）· `/memory-loop`（蒸馏；`status` 只看）
+- **钩子**：`SessionStart`（注入 `MEMORY.md` + 待蒸馏条数 + 一句「收尾时写事实」的提醒）
+- **入库**：`MEMORY.md` 随仓库提交；收件箱 `inbox/` 私人仓可入库（未蒸馏的事实换设备也在，且多设备同时写不冲突），**公开仓应忽略**
 
 #### project-guardrails —— 项目护栏
 
@@ -117,7 +117,7 @@ bash plugins/project-guardrails/test/entrypoints.test.sh   # 钩子直调回归�
 
 单人使用没有外部报障渠道，所以钩子自带**轻量遥测**：每次输出/放行同步追加一行到 `~/.zcode/hooks/plugin-telemetry.jsonl`（512KB / 2000 行自动轮转，本机文件、无任何上报；`PLUGIN_TELEMETRY=off` 关闭）。GitHub Actions 每周一跑同一套体检（[`.github/workflows/health.yml`](.github/workflows/health.yml)），配合本地定时体检构成双传感器。
 
-**Agent 文档面统一约定（2026-11-28）**：交接文档 `.agents/HANDOFF.md`、里程碑史 `.agents/history.md`（单文件）、冷层归档 `.agents/archive/`、记忆载体 `.agents/memory/`（memory-loop，整目录入 git 随仓库同步换设备）——`.agents/` 是跨 agent 共享目录，配置（guardrails.json）也在此。交接文档不在默认位置的老仓库，用 `doc-budget.json` 把 `documents[].path` 与 `ledger.path` 指过去（插件与体量闸都按它读）；`addenda.path` / `segmentHeader.path` 也要同指一处，否则那两项检查不跑，体量闸摘要会打 `[未检]`。
+**Agent 文档面统一约定（2026-11-28）**：交接文档 `.agents/HANDOFF.md`、里程碑史 `.agents/history.md`（单文件）、冷层归档 `.agents/archive/`、记忆载体 `.agents/memory/`（memory-loop：蒸馏后的 `MEMORY.md` 入 git 随仓库同步换设备；候选收件箱 `inbox/` 私人仓可入库，公开仓应忽略）——`.agents/` 是跨 agent 共享目录，配置（guardrails.json）也在此。交接文档不在默认位置的老仓库，用 `doc-budget.json` 把 `documents[].path` 与 `ledger.path` 指过去（插件与体量闸都按它读）；`addenda.path` / `segmentHeader.path` 也要同指一处，否则那两项检查不跑，体量闸摘要会打 `[未检]`。
 
 ## 为什么是这些插件
 
@@ -125,7 +125,7 @@ ZCode 的系统提示管线不弱，弱的是**可编程性与可移植性**。�
 
 | ZCode 原生 | 后果 | 补足插件 |
 |---|---|---|
-| 记忆候选只写不读 | 全盘无消费者 | `memory-loop` |
+| 值得长期保留的事实没处放（规则、进度、细节各有载体，环境怪癖与外部行为没有） | 换个会话重踩一遍 | `memory-loop` |
 | 项目自带约束门槛高（工作区 hooks 待信任） | 约束进不了工具调用层 | `project-guardrails` |
 | 经验不沉淀、skill 库无观测 | 坑重踩、预算超限触发率骤降 | `skill-forge` |
 

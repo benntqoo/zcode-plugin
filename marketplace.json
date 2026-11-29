@@ -14,8 +14,8 @@
     },
     {
       "name": "memory-loop",
-      "version": "1.0.6",
-      "description": "Close the memory loop: consume hook-written memory candidates, split them per project, and re-inject distilled memory at session start.",
+      "version": "1.1.0",
+      "description": "Close the memory loop: the agent writes fact candidates at close-out (/memory-add), you distill them into MEMORY.md on demand (/memory-loop), and SessionStart re-injects the distilled memory.",
       "source": "./plugins/memory-loop",
       "category": "productivity"
     },

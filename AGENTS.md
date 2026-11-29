@@ -56,7 +56,11 @@ node scripts/healthcheck.mjs                               # A 版本 / B 缓存
 ## 文档面
 
 - agent 文档面集中在 `.agents/`：`HANDOFF.md`（活账本 + 日期段日志）、`history.md`（里程碑）、
-  `archive/`（冷层）、`memory/`（memory-loop 记忆，入 git）。位置声明在根 `doc-budget.json`。
+  `archive/`（冷层）、`memory/`（`MEMORY.md` 蒸馏后的记忆，入 git；`inbox/` 事实候选不入公开仓）。
+  位置声明在根 `doc-budget.json`。
+- **收尾时写事实候选**：本轮得到可复用口径、非显然的坑（含根因）、外部系统与环境事实或用户偏好，
+  且没写进 AGENTS.md / docs / HANDOFF → `/memory-add`。进度、数字、一次性过程不记（那是 HANDOFF 的）；
+  做事方法进 skill。收件箱攒了就跑 `/memory-loop` 蒸馏。
 - **HANDOFF 只放两类内容**：顶部待办账本（未完成项）、按日期追加的日志段。
   规则迁这里、里程碑迁 `history.md`、过程叙事进 `archive/`——不要在 HANDOFF 里新开主题式章节
   或第二份待办清单（「四、待办」那样的平行账本曾积累 5 条死行）。
