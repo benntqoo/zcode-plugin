@@ -2,9 +2,10 @@
 //
 // 必须从 payload 的 cwd 现算 —— 插件是全局生效的，写死路径必错。
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
 
 const MAX_UP = 40;
 
@@ -92,4 +93,72 @@ function readMemoryDirOverride(root) {
     if (dir) return dir;
   }
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// 命令行入口 —— /memory-loop 命令经此取路径与推进游标。
+//
+// 为什么命令不自己拼路径：命令是 markdown，路径写进去就是**第二份真源**，
+// 与本文件的钩子逻辑必然漂移。2026-11-28 实际发生过：钩子已迁 `.agents/memory`，
+// 命令仍读写 `.zcode/memory` ⇒ 钩子写进去的候选命令一条也读不到，蒸馏静默失效。
+// 所以路径、`memory.dir` 覆盖、游标文件名一律只在本文件定义，命令只调这里。
+//
+//   node <plugin>/hooks/lib/project.mjs status   → 打印 JSON {root, memoryDir, candidates, distilled, pending}
+//   node <plugin>/hooks/lib/project.mjs commit   → 把蒸馏游标推进到当前候选总行数，打印同上 JSON
+//
+// 两个子命令都是 fail-open：任何异常输出 `{error}` 并 exit 1，绝不静默成功。
+// ---------------------------------------------------------------------------
+
+/** 候选总行数；文件缺失返回 0。坏行不计（与 store.readJsonl 同语义）。 */
+function countLines(file) {
+  if (!existsSync(file)) return 0;
+  return readFileSync(file, "utf-8").split("\n").filter((l) => l.trim()).length;
+}
+
+function cliState(ctx) {
+  const candidates = countLines(join(ctx.memoryDir, "candidates.jsonl"));
+  let distilled = 0;
+  try {
+    const raw = readFileSync(join(ctx.memoryDir, "state.json"), "utf-8");
+    const v = JSON.parse(raw)?.distilled;
+    distilled = Number.isInteger(v) && v >= 0 ? v : 0;
+  } catch {
+    distilled = 0;
+  }
+  return {
+    root: ctx.root,
+    memoryDir: ctx.memoryDir,
+    candidates,
+    distilled,
+    pending: Math.max(candidates - distilled, 0),
+  };
+}
+
+export function main(argv = process.argv.slice(2)) {
+  const sub = argv[0];
+  try {
+    const ctx = resolveProject(argv[1]); // 可选第二参 = cwd；缺省 process.cwd()
+    if (ctx.isHome) throw new Error("cwd 解析到 home —— home 不是项目，拒绝操作（防把项目记忆写进全局目录）");
+    if (sub === "status") return cliState(ctx);
+    if (sub === "commit") {
+      mkdirSync(ctx.memoryDir, { recursive: true });
+      const st = cliState(ctx);
+      writeFileSync(
+        join(ctx.memoryDir, "state.json"),
+        JSON.stringify({ distilled: st.candidates, updatedAt: new Date().toISOString() }),
+        "utf-8",
+      );
+      return cliState(ctx);
+    }
+    throw new Error(`未知子命令: ${sub ?? "(空)"} —— 只认 status / commit`);
+  } catch (e) {
+    return { error: String(e?.message ?? e) };
+  }
+}
+
+// 仅当「本文件被直接执行」时才跑 CLI；被 import 时不产生副作用。
+if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+  const out = main();
+  console.log(JSON.stringify(out));
+  process.exit(out.error ? 1 : 0);
 }
