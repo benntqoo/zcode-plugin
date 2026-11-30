@@ -5,7 +5,7 @@ when_to_use: 改 project-guardrails 钩子或 doc-protocol 体量闸这类「两
 license: MIT
 metadata:
   author: agent
-  version: 1.3.1
+  version: 1.3.2
 ---
 
 # 修 bug 之后，怎么证明测试测到了东西
@@ -85,6 +85,8 @@ cp tests/<新测试>.mjs "$T/tests/"                    # 测试里的相对 imp
   绿的那条正是守卫；纯函数级的细节测试留在 `tests/impeccable-hook.test.mjs`）。
 - **再对新代码做一两个细节变异**：把工作区版本 `cp` 到另一个临时目录（`.mjs` 目标不拦），用 Edit 去掉某一个
   实现点——向上查找、大小写折叠——再跑。每个实现点都该有对应用例变红；没有，说明那条测试没在测它。
+常做的两个变异：聚合方向（`some` ↔ `every` —— 空列表上 `every` 恒真，给「空输入 → 无命中」留一条断言才抓得住）
+和上限（把扣减去掉）。
 
 ## 3b. 依据是「别人的程序怎么做」时，先量再写
 

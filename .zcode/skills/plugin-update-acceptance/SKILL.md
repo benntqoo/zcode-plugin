@@ -5,7 +5,7 @@ when_to_use: 账本里有「某插件在 GUI 里更新并验证」这类行；�
 license: MIT
 metadata:
   author: agent
-  version: 1.4.1
+  version: 1.4.2
 ---
 
 # 插件 GUI 更新后的验收
@@ -44,6 +44,10 @@ metadata:
 刷新动作在 `zcode-*.jsonl` 里没有事件，别去 `find ~/.zcode` 找（目录太大，会超时）；窗口内 `bootstrap.app.startup.*`
 的时间只作旁证。
 
+**bump 之后又动了插件目录时自查**：看镜像目录里该插件的 `plugin.json` —— 版本还是旧的 = 尚无带新版本号的快照，
+接着改；已是新的而工作树还在变 = 半成品快照已存在，收尾时再 bump 一次。
+`git diff --no-index --stat -- plugins/<插件>/ <镜像>/plugins/<插件>/` 直接看出镜像落后多少。
+
 ## 日志能证明什么
 
 `zcode-*.jsonl` 只记 `hook.run.allowed`（每个放行的 PreToolUse 钩子一行）和失败。**deny 与 PostToolUse 钩子的运行
@@ -78,8 +82,9 @@ metadata:
 - **带一条区分性用例**：挑一个「新版本才有」的行为，同一份夹具让安装态和仓库源各跑一次入口，两者应当同宽。
   B 红的时候回归套件跑的仓库源不等于安装态，仓库源全绿替安装态作不了证。
   再 bump 后的复测在原会话里做就行：把脚本里写死的版本常量改成新版本号重跑，上一轮红的那几条应当转绿。
-- **guard 的 `ask` 夹具别用 `$` 锚定的模式**：`matchText` 把 `file_path` 与内容字段用换行拼接后整体匹配，
-  带 `content` 的 Write 上 `\.env$` 不命中（11-30：去掉 `content` 才命中）。要验的是 `ask` 本身，就用不带 `$` 的模式。
+- **README 示例规则（Write + `\.env$` + ask）是一条区分性用例**：带 `content` 的写入，pg 1.1.13 及以前的安装态
+  不命中（各字段拼成一整段，`$` 只锚在最后），1.1.14 起命中（逐字段匹配）。装的是哪一版，这一条就替你说；
+  要验的只是 `ask` 本身、不想牵扯版本时，用不带 `$` 的模式。
 - **impeccable 两条分支**：钩子进程继承的是桌面应用的持久 PATH（注册表 User + Machine），不是 Git Bash 的。
   持久 PATH 上没有 `sh` 时第一项启动尝试 ENOENT，走 `cmd.exe` 回退。直调时把子进程的 `Path` 换成持久 PATH
   的字面值，先断言 `spawn('sh')` 是 ENOENT，再跑钩子。字面值用 PowerShell 取：
