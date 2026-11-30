@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { evaluate, loadGuardrails, matchText, readGuardrailsFile } from "../plugins/project-guardrails/hooks/lib/guard.mjs";
+import { evaluate, loadGuardrails, matchFields, readGuardrailsFile } from "../plugins/project-guardrails/hooks/lib/guard.mjs";
 
 function tmpRepo(files) {
   const root = mkdtempSync(join(tmpdir(), "guardrails-g-"));
@@ -84,20 +84,28 @@ test("evaluate：deny 最严先返；无 deny 返回第一条 ask；tool 过滤�
     ],
   };
   assert.equal(evaluate(g, "Bash", "git push --force").reason, "r2"); // deny 越过前面的 ask
+  // 字段列表与单个字符串等价：字符串就是一个字段
+  assert.equal(evaluate(g, "Bash", ["git push --force"]).reason, "r2");
   assert.equal(evaluate(g, "Write", "my secret").reason, "r1");
   assert.equal(evaluate(g, "WebFetch", "anything at all").reason, "r3"); // * 兜底
   assert.equal(evaluate(g, "Bash", "harmless"), null);
+  assert.equal(evaluate(g, "Bash", []), null);
   assert.equal(evaluate(null, "Bash", "x"), null);
 });
 
-test("matchText：抽已知键拼接；全空回退整 JSON；超长截 20000；非字符串忽略", () => {
-  const t = matchText("Bash", { command: "git push", file_path: "a.ts", n: 42 });
-  assert.match(t, /git push/);
-  assert.match(t, /a\.ts/);
-  assert.doesNotMatch(t, /42/);
+// 逐字段匹配的行为回归在 tests/guard-per-field.test.mjs（只导入修复前就有的入口，拿旧代码跑得出红绿）。
+test("matchFields：一个已知字段一项，按 KEYS 顺序；非字符串忽略；全空回退整 JSON", () => {
+  assert.deepEqual(matchFields({ file_path: "a.ts", command: "git push", n: 42 }), ["git push", "a.ts"]);
+  assert.deepEqual(matchFields({ weird: "only-unknown" }), ['{"weird":"only-unknown"}']);
+  assert.deepEqual(matchFields({}), ["{}"]);
+  assert.deepEqual(matchFields(null), []);
+  assert.deepEqual(matchFields("not-an-object"), []);
+});
 
-  assert.match(matchText("Bash", { weird: "only-unknown" }), /only-unknown/);
-  assert.equal(matchText("Bash", {}).length, 2); // "{}" 的 JSON 兜底
-  assert.equal(matchText("Bash", null), "");
-  assert.equal(matchText("Bash", { command: "x".repeat(30000) }).length, 20000);
+test("matchFields：总量上限 20000，不因字段变多而放大", () => {
+  assert.deepEqual(matchFields({ command: "x".repeat(30000) }).map((f) => f.length), [20000]);
+  // 前一个字段用掉 15000，后一个只拿得到剩下的 5000
+  assert.deepEqual(matchFields({ command: "a".repeat(15000), content: "b".repeat(15000) }).map((f) => f.length), [15000, 5000]);
+  // 取满即止：后面的字段连不上，也不会出现空串
+  assert.deepEqual(matchFields({ command: "x".repeat(30000), content: "y" }).map((f) => f.length), [20000]);
 });

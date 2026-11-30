@@ -21,7 +21,7 @@ The repository root **is itself a ZCode local plugin marketplace**: add this dir
 |---|---|---|---|
 | [`skill-forge`](plugins/skill-forge/README.md) | 1.1.9 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
 | [`memory-loop`](plugins/memory-loop/README.md) | 1.1.2 | mechanism · memory | The agent writes durable facts into a candidate inbox at close-out → distill into `MEMORY.md` on demand → re-inject at session start |
-| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.13 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
+| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.14 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
 | [`impeccable`](plugins/impeccable/README.md) | 4.12.4 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
 
 #### skill-forge — automatic experience distillation

@@ -10,7 +10,7 @@
 
 import { readStdinAsync, field, emitPermission, emitPass, emitFailOpen } from "./lib/io.mjs";
 import { resolveProject } from "./lib/project.mjs";
-import { evaluate, loadGuardrails, matchText } from "./lib/guard.mjs";
+import { evaluate, loadGuardrails, matchFields } from "./lib/guard.mjs";
 
 // 整段包在 try/catch 里（与 session-entrypoints.mjs 同构）：任何意外抛错都退化为放行（空输出 + exit 0）。
 // 规则读不出来就是「没有意见」—— 与 fail-open 的设计一致，绝不因为读配置出错而拦住工具调用
@@ -31,10 +31,11 @@ try {
 
   const toolName = field(payload, "tool_name", "toolName") || "";
   const toolInput = field(payload, "tool_input", "toolInput") || {};
-  const text = matchText(toolName, toolInput);
-  if (!text) emitPass();
+  // 每个字段单独匹配（lib/guard.mjs 的 matchFields）：没有可匹配的字段就没有意见。
+  const fields = matchFields(toolInput);
+  if (fields.length === 0) emitPass();
 
-  const hit = evaluate(g, toolName, text);
+  const hit = evaluate(g, toolName, fields);
   if (!hit) emitPass(); // 没命中任何规则 → 放行
 
   emitPermission(hit.action, `[guardrails] ${hit.reason}`);
