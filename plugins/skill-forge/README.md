@@ -15,8 +15,10 @@
     └── skill-forge/               插件本体
         ├── .zcode-plugin/plugin.json   插件清单
         ├── commands/
-        │   ├── skill-forge.md      /skill-forge — 手动把本轮沉淀成 skill
-        │   └── skill-audit.md      /skill-audit — 体检 skill 库
+        │   ├── skill-forge.md      /skill-forge — 手动把本轮沉淀成 skill，或只由人触发的命令
+        │   └── skill-audit.md      /skill-audit — 体检 skill 库（清单用量 / 同名遮蔽 / 规格 / 形态）
+        ├── scripts/
+        │   └── skill-budget.mjs    skill 清单用量估算（/skill-audit 调用；只读）
         └── hooks/
             ├── hooks.json          SessionStart(compact|clear) + Stop
             ├── session-skill-rules.mjs  压缩后重新注入三铁律
@@ -60,7 +62,7 @@
 
 ---
 
-## 安装（4 步，外加开新会话）
+## 安装（4 步，然后让钩子生效）
 
 ### 1. 确认文件就位
 
@@ -76,7 +78,7 @@ ZCode → **Settings → Plugins** → 右上角 **Create → Add marketplace** 
 
 （也可以直接把文件夹拖进去。）
 
-添加后，市场列表里会出现本市场，里面有 `skill-forge` 等插件（本仓共五个，见根 [README](../../README.md)）。
+添加后，市场列表里会出现本市场，里面有 `skill-forge` 等插件（本仓的全部插件，见根 [README](../../README.md)）。
 
 ### 3. 安装并启用
 
@@ -133,22 +135,24 @@ ZCode 每轮注入所有**启用中** skill 的 name + 250 字符 description，
 事实那一半由同仓的 [memory-loop](../memory-loop/README.md) 承接：agent 收尾时用 `/memory-add` 写事实候选，
 `/memory-loop` 蒸馏进 `<repo>/.agents/memory/MEMORY.md`，随仓库同步。
 
-### 5. 重启生效
+### 5. 让钩子生效
 
-hook 配置在**会话启动时快照**。改完必须**开新会话**才生效，运行中的会话不会热加载。
+hook 配置在**会话启动或恢复时加载**，运行中的回合不热加载 —— 开新会话，或回到原会话再发一条消息都行
+（2026-11-30 实测：恢复的会话会重新走一遍插件解析）。
 
 ---
 
 ## 验证
 
-开新会话后：
+钩子生效后：
 
 1. 输入 `/` —— 应能看到 `skill-forge` 和 `skill-audit` 两个命令
 2. 跑一个会踩坑的多步任务（例如配一个环境、发现路径不对、绕过去）
 3. 观察两件事：
    - 回复末尾是否出现写入 **`<当前项目>/.zcode/skills/`** 的动作（不是 `~/.zcode/skills/`）
    - 若没写，是否被 Stop 钩子推了一轮
-4. 跑 `/skill-audit` 确认新 skill 进列表且 frontmatter 合规
+4. 跑 `/skill-audit` 确认新 skill 进列表且 frontmatter 合规；输出第一段是 skill 清单用量
+   （可确定的部分 / 应用自带的上限 / 与宿主启动记录的自检）
 5. 查节流状态：
 
 ```bash
@@ -160,6 +164,8 @@ cat "${ZCODE_PLUGIN_DATA:-$TEMP/skill-forge}/nudge-state.json"
 | 项 | 说明 |
 |---|---|
 | Stop 钩子不做静默沉淀 | `decision:block` 会让模型多跑一轮，用户要等、token 要烧。所以每 session 最多推 1 次 |
+| 命令也是一种沉淀落点 | `/skill-forge` 先定形态：模型要自己够得到、或别的 skill 要调它的做成 skill；只会在人明确下令时才跑的多步流程做成 `.zcode/commands/<名>.md`（零预算）。Stop 钩子的抑制正则同样认命令路径，否则写完命令会被再推一轮 |
+| 清单用量是估算 | `/skill-audit` 报的用量按宿主的记账公式算（名字 + 描述截到 250 字符 + 路径）。用户级、项目级、市场安装的插件算得准；应用自带的内置插件在磁盘上没有启用名单，按上限计，并拿宿主启动日志里的 `skillRootCount` 自检。宿主不记录实际清单的长度 |
 | 两个入口都有顶层兜底 | 库函数意外抛错也退化为放行（空输出 + exit 0），不会以 exit 1 丢掉当次注入或提醒；兜底这一笔在遥测里记成 `fail_open` 并带错误摘要，`node scripts/healthcheck.mjs` 的 E 面会单独列出；`tests/hook-fail-open.test.mjs` 逐个守着。节流状态只落在宿主给的 `ZCODE_PLUGIN_DATA`（必须是绝对路径、不含 `..`）里，拿不到或不合规就退回临时目录下的 `skill-forge/` |
 | 插件 hooks 在设置页只读 | 不能单独开关某一条，只能整体启用/停用插件 |
 | 项目级 hooks 默认待信任 | `<workspace>/.zcode/config.json` 里的 hooks 不会直接执行：走 `admission → evaluateDispatch()`，`trustState` 默认 `pending_trust`，需逐仓库显式信任；声明摘要一变即 `stale_digest`。**不是被策略禁止**，只是门槛高 —— 这正是本插件用用户级 hooks 代替工作区钩子的原因 |

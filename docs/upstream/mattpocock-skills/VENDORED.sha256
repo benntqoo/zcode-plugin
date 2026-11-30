@@ -1,0 +1,33 @@
+# Vendored from https://github.com/mattpocock/skills (MIT License, see LICENSE next to this file)
+# tag: v1.3.2    commit: d1478fcb140db0b93c0c8df17bcfd311844749d0
+# scope: the 11 model-invoked skills + LICENSE
+#   upstream skills/engineering/{prototype,diagnosing-bugs,research,tdd,domain-modeling,codebase-design,code-review,pr,wizard}
+#   upstream skills/productivity/{grilling,writing-for-agents}
+# excluded: agents/openai.yaml in every skill directory (Codex UI metadata)
+# layout: paths below are relative to the repository root; upstream skills/<bucket>/<skill>/... is flattened to skills/<skill>/...
+# hashes: sha256 of the content with CRLF normalized to LF; verified against upstream git blob ids at vendor time
+# guarded by tests/vendored-skills.test.mjs - regenerate this file when re-vendoring
+0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5  docs/upstream/mattpocock-skills/LICENSE
+9c921a8d88138a41401d8897ca1bb852088ab1b7b605cdd04edc13e3e8aab6dd  skills/code-review/SKILL.md
+f3dd099ce99289bd213914d8ee3e2429b78309c3957ca4583f7659551b1d53c1  skills/codebase-design/DEEPENING.md
+c222ab5a82e0405672eb9062d62496139a08828e45d07fc5f18e4952c10fac1a  skills/codebase-design/DESIGN-IT-TWICE.md
+2c20617f87ec8af6a434859f381b2f061a69b530444e74eb39e78bb016a6d1e2  skills/codebase-design/SKILL.md
+35103539fc36873eea36074769ad454f9379d6fc8b2dc0e26ce987fd3bfe5503  skills/diagnosing-bugs/scripts/hitl-loop.template.sh
+849198df88cdb65fd0d97236604c1fca7ff2f22d2f705f9724a800d0266b118d  skills/diagnosing-bugs/SKILL.md
+944c92aa790e8fbdc9199640b170979abb8a34ba8d0fe18c2a01a63bce140ca0  skills/domain-modeling/ADR-FORMAT.md
+21dcc40cdec8e151a829b98ab1517c1867bc444e3665134a98c6983411996801  skills/domain-modeling/GLOSSARY-FORMAT.md
+7b925d7b1e341a2eeae33ad68a8a8c0ab889a38ddd22a7598e4c240e5a7556a3  skills/domain-modeling/SKILL.md
+a146842ed93ca43d833550fa9adf02e58cb63c83fea9d4b4522995b82242d4e2  skills/grilling/SKILL.md
+a7a087127665d7298a72280ef6e19c41ad8404523712a788c8dc3ab414bc2497  skills/pr/CREDITS.md
+ab63f1cf78647389edcd386c9427c5dfca27ed2836930c24773ffee834c19bcd  skills/pr/SKILL.md
+f61c7d249e786a79ef289018901c348271e1798dd0b0bc5607b5c6f4d4a01ab9  skills/prototype/LOGIC.md
+714de632d116bb73f65cdb5a882db15b9369a6713b9a47c0fad827848f0bfbe3  skills/prototype/SKILL.md
+723211e878acbc7b6ff09755263f3295cde724ba902ff0064da41eed51d45ad3  skills/prototype/UI.md
+1f629e18ab899412683bc6a1c4efb4339999e27c2fdac328f26ee10a8c031d33  skills/research/SKILL.md
+3ceb807fdf4a47d6a93d4d9a891e5ba6d362a6247bd08adc451feebfc17361ef  skills/tdd/mocking.md
+5505d25bbaa8fc14a79e4d20163936958992a2995b7f1dd1d6197edc9ed722e0  skills/tdd/SKILL.md
+859f9e592c188fda4fc7277dd180e4ce9c7a2e13f6efe1f6f29eccc9d28c106a  skills/tdd/tests.md
+bdf31d48211ea559878f95a4f344aeabf8d85897488ba564382bab0b000daac1  skills/wizard/SKILL.md
+6566f147299bc6f1d941e64591ed04385416d543e11f96f564c7228f5018d0ed  skills/wizard/template.sh
+c768e6307c7c10728c401c213f2c4ba71c542127eeb7ad2956aabd15a0fa0059  skills/writing-for-agents/SKILL-MECHANICS.md
+551adca942227b44192edba88acd4e8db911f0121ce58ad16944ccf6a896a74a  skills/writing-for-agents/SKILL.md

@@ -61,5 +61,13 @@ skills/<name>/
 |---|---|---|
 | `doc-protocol` | 文档职责路由与进度真值协议 —— **通用原则**（1~8 节）+ **落地层**（9 节），内含 stock-agent 的载体映射、特有裁定与实证全文；含**热/温/冷分层 + 体量预算**与**体量闸脚本** | [doc-protocol/SKILL.md](doc-protocol/SKILL.md) · [check-doc-budget.py](doc-protocol/assets/check-doc-budget.py) |
 
+### 来自上游 mattpocock/skills 的 11 条（vendor，零改动）
+
+`grilling`、`tdd`、`diagnosing-bugs`、`codebase-design`、`domain-modeling`、`code-review`、`research`、`prototype`、`pr`、`wizard`、`writing-for-agents`。
+标准的 skill 目录，不绑定 ZCode；装法同上，挑要用的装。来源、逐条说明、风险与更新 runbook 见
+[docs/upstream/mattpocock-skills/README.md](../docs/upstream/mattpocock-skills/README.md)，许可与逐文件哈希清单也在那里。
+
+> ⚠️ 这 11 个名字很通用（`tdd`、`pr`、`research`……）。装到用户级之后会遮蔽项目里的同名 skill，拿不准就装到项目级。
+
 > ⚠️ 用户级技能**优先于**项目级：同名时 `~/.agents/skills/` 那份会**遮蔽**项目内的同名技能。
 > 所以给某个仓库做**项目级落地**时不要用同名技能 —— 用普通文件，或换个目录名（见 `doc-protocol` 9.1）。

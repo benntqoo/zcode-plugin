@@ -1,6 +1,6 @@
 # zcode-plugin
 
-**An open plugin marketplace and skill library for ZCode** — closing three mechanism gaps (memory loop, project guardrails, experience distillation) and bringing in upstream design capability.
+**An open plugin marketplace and skill library for ZCode** — closing three mechanism gaps (memory loop, project guardrails, experience distillation) and bringing in upstream design capability and engineering-discipline skills.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-ZCode-blue)
@@ -19,16 +19,16 @@ The repository root **is itself a ZCode local plugin marketplace**: add this dir
 
 | Plugin | Version | Kind | One-liner |
 |---|---|---|---|
-| [`skill-forge`](plugins/skill-forge/README.md) | 1.1.9 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
+| [`skill-forge`](plugins/skill-forge/README.md) | 1.2.0 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
 | [`memory-loop`](plugins/memory-loop/README.md) | 1.1.2 | mechanism · memory | The agent writes durable facts into a candidate inbox at close-out → distill into `MEMORY.md` on demand → re-inject at session start |
 | [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.14 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
 | [`impeccable`](plugins/impeccable/README.md) | 4.12.4 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
 
 #### skill-forge — automatic experience distillation
 
-When a task took 5+ steps, bypassed a non-obvious pitfall, or settled a convention you will reuse, the agent writes it into a project-level skill (under `<repo>/.zcode/skills/` — versioned, reviewable).
+When a task took 5+ steps, bypassed a non-obvious pitfall, or settled a convention you will reuse, the agent writes it into a project-level skill (under `<repo>/.zcode/skills/` — versioned, reviewable). A multi-step procedure that should only run when you explicitly ask for it becomes a command instead (`.zcode/commands/`), which costs no skill-listing budget.
 
-- **Commands**: `/skill-forge` (manual distillation) · `/skill-audit` (skill-library budget & shadowing audit)
+- **Commands**: `/skill-forge` (manual distillation: a skill or a command) · `/skill-audit` (measure skill-listing usage; check shadowing and spec compliance)
 - **Hooks**: `Stop` (distillation nudge) + `SessionStart` (re-inject rules after compact/clear)
 - **Usage**: hooks work out of the box; the three iron rules must be appended to `~/.zcode/AGENTS.md` to stay resident (primary channel — the hook only re-injects after compact/clear). Copy-paste text in its README, install step 4
 
@@ -91,6 +91,25 @@ npx impeccable detect src/
 cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # or symlink
 ```
 
+There is also a set of **11 engineering-discipline skills** from upstream [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, vendored untouched): `grilling` (interrogate a plan), `tdd`, `diagnosing-bugs` (a red-capable feedback loop before any hypothesis), `codebase-design` (deep-module vocabulary), `domain-modeling` (`GLOSSARY.md` and ADRs), `code-review` (Standards and Spec as two separate axes), `research` (primary sources only), `prototype` (a throwaway prototype), `pr` (the shape of a PR body), `wizard` (a bash wizard for human-only steps), `writing-for-agents` (documents written for agents). They are standard skill directories and not tied to ZCode. Install the same way, picking what you need: `cp -r skills/tdd ~/.agents/skills/tdd`. Per-skill notes, risks and trade-offs: [docs/upstream/mattpocock-skills/README.md](docs/upstream/mattpocock-skills/README.md) (Chinese).
+
+### Subagents (manual install)
+
+Parallel to `skills/`: one file per subagent. The finished definitions live in [`subagents/`](subagents/README.md) — copy them into place; no need to go through the settings page.
+
+| Subagent | What it does | Tools |
+|---|---|---|
+| [`standards-reviewer`](subagents/standards-reviewer.md) | The Standards axis of a review: checks the diff against the repo's documented standards and a code-smell baseline | `Read`, `Bash` |
+| [`spec-reviewer`](subagents/spec-reviewer.md) | The Spec axis of a review: checks the diff against the originating requirement — missing, extra, wrong | `Read`, `Bash` |
+| [`researcher`](subagents/researcher.md) | Researches primary sources and writes the cited findings into one file | `Read`, `Write`, `WebFetch`, `WebSearch`, `Bash` |
+| [`implementer`](subagents/implementer.md) | Implements one self-contained ticket as a vertical slice in its own worktree | `Read`, `Edit`, `Write`, `Bash`, `Skill` |
+
+```bash
+cp subagents/*.md ~/.zcode/agents/      # the only user-level directory for agents; start a new session afterwards
+```
+
+The `Skill` tool that `implementer` needs is not in the settings page's tool checklist — it can only be given through the file, which is why these ship as files. How to write one, how to verify and how to troubleshoot: [subagents/README.md](subagents/README.md) (Chinese).
+
 ## Install
 
 1. ZCode → **Settings → Plugins** → **Create → Add marketplace** → pick this repository directory (clone it locally)
@@ -103,8 +122,8 @@ Requirements: ZCode desktop; hook processes need `node` resolvable on `PATH` —
 ## Self-check & tests
 
 ```bash
-node --test tests/*.test.mjs       # unit + regression: dead-row parity, python/hook defaults field-by-field, project-root markers across three plugins, memory dir & inbox, telemetry naming and error summaries, hook scripts are all .mjs, the impeccable hook's pre-scan decisions (including wake-up for extensions the project declares), fail-open guards on hook entry scripts and the telemetry row they leave, documents in doc-budget.json merging by id, the plugin-update acceptance script's log reconciliation and installed-state redirect
-node scripts/healthcheck.mjs       # eight-surface check: versions / cache bytes / spec audit / doc budget / telemetry / skill install drift / regression / doc links
+node --test tests/*.test.mjs       # unit + regression: dead-row parity, python/hook defaults field-by-field, project-root markers across three plugins, memory dir & inbox, telemetry naming and error summaries, hook scripts are all .mjs, the impeccable hook's pre-scan decisions (including wake-up for extensions the project declares), fail-open guards on hook entry scripts and the telemetry row they leave, documents in doc-budget.json merging by id, the plugin-update acceptance script's log reconciliation and installed-state redirect, the accounting formula and discovery scope of the skill-listing budget estimate, the Stop hook passing on a command-file landing, and the file hashes and dangling-reference inventory of vendored skills, and the spec and drift comparison of the subagent source files
+node scripts/healthcheck.mjs       # eight-surface check: versions / cache bytes / spec audit / doc budget / telemetry / skill & subagent install drift / regression / doc links
 node scripts/healthcheck.mjs --ci  # CI mode (skips surfaces that depend on local install state)
 node scripts/accept-plugin-update.mjs   # acceptance after updating plugins in the GUI: activated manifest / log reconciliation / behavior on the installed cache / impeccable launcher branches (`--workspace <dir>` also prints a repo's opening context)
 bash plugins/project-guardrails/test/entrypoints.test.sh   # hook regression (zero-config injection / threshold parity / negative mutations)
@@ -134,6 +153,8 @@ Full analysis — field-level contracts of all 7 hook events and a `runnable` / 
 | Per-plugin install / verify / rollback | `plugins/<name>/README.md` |
 | Contributing: adding plugins/skills, hooks development rules, troubleshooting | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | ZCode capability-gap analysis | [docs/analysis/zcode-capability-gaps.md](docs/analysis/zcode-capability-gaps.md) |
+| Subagents: definition files (copy and use), how to write one, verification and troubleshooting | [subagents/README.md](subagents/README.md) |
+| The 11 upstream engineering-discipline skills: source, license and trade-offs | [docs/upstream/mattpocock-skills/README.md](docs/upstream/mattpocock-skills/README.md) |
 | Project rules — read before touching plugin code | [AGENTS.md](AGENTS.md) |
 | Handoff: todo ledger + dated log segments | [HANDOFF.md](.agents/HANDOFF.md) |
 | Milestones: distilled long-term conclusions | [history.md](.agents/history.md) |
@@ -150,3 +171,5 @@ PRs welcome. The full walkthrough for adding plugins/skills, the hook output pro
 **MIT** — see [LICENSE](LICENSE).
 
 The `impeccable` plugin is vendored from [pbakaus/impeccable](https://github.com/pbakaus/impeccable) (**Apache-2.0**, copyright Paul Bakaus and contributors — see [plugins/impeccable/LICENSE](plugins/impeccable/LICENSE) and [NOTICE.md](plugins/impeccable/NOTICE.md)). The adaptation layer on top is MIT, same as this repository.
+
+The 11 skills under `skills/` from [mattpocock/skills](https://github.com/mattpocock/skills) are vendored from upstream (**MIT**, copyright Matt Pocock — see [docs/upstream/mattpocock-skills/LICENSE](docs/upstream/mattpocock-skills/LICENSE)); carry the license along when copying them elsewhere.

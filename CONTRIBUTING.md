@@ -22,7 +22,7 @@ zcode-plugin/                          ← 市场源根目录
 │   ├── archive/                       冷层：账本投影 + 归档的旧章节
 │   └── memory/                        memory-loop 项目记忆（MEMORY.md 入 git；inbox/ 公开仓不入库）
 ├── .zcode/skills/                     项目级技能（从本仓沉淀出的做事方法，入 git）
-├── docs/                              analysis（能力缺口分析）/ plans / reviews / upstream
+├── docs/                              analysis（能力缺口分析）/ plans / reviews / upstream（上游来源说明与许可）
 ├── scripts/                           audit-plugins（规范审计）/ healthcheck（八面体检）/ accept-plugin-update（插件更新后的验收）/ check-md-links（相对链接）
 ├── tests/                             node:test 单元 + 回归；support/ 是测试共用的取入口路径辅助（`pluginFile`）
 ├── .github/workflows/health.yml       CI：push / PR / 每周
@@ -32,13 +32,19 @@ zcode-plugin/                          ← 市场源根目录
 │       ├── README.md                  该插件的安装 / 验证 / 回滚说明
 │       ├── commands/                  斜杠命令（每条一个 .md）
 │       ├── hooks/                     hooks.json + 钩子脚本（+ 自带 lib/）
+│       ├── scripts/                   命令调用的脚本（纯函数可测，如 skill-forge 的清单用量估算）
 │       └── skills/<name>/SKILL.md     插件分发的技能（单层目录）
-└── skills/                            技能源（独立于插件，手动安装到用户级技能根）
-    └── <name>/
-        ├── SKILL.md                   协议 / 方法正文
-        ├── assets/                    可执行件（如体量闸脚本）
-        └── references/                长内容（模板、实证）
+├── skills/                            技能源（独立于插件，手动安装到用户级技能根；含 vendor 自 mattpocock/skills 的 11 条）
+│   └── <name>/
+│       ├── SKILL.md                   协议 / 方法正文
+│       ├── assets/                    可执行件（如体量闸脚本）
+│       └── references/                长内容（模板、实证）
+└── subagents/                         子智能体定义的分发源（一个文件一个，手动复制到 ~/.zcode/agents/）
+    └── <name>.md                      前言（名字、描述、颜色、工具表）+ 系统提示词
 ```
+
+> vendored 的上游内容多两样：上游的 `LICENSE`，以及逐文件哈希清单 —— `impeccable` 的在插件目录里；
+> mattpocock/skills 那 11 条 skill 的在 `docs/upstream/mattpocock-skills/`。
 
 > 钩子脚本一律用 **`.mjs`** 后缀。插件目录里没有 `package.json`，`.js` 能不能被当成 ESM
 > 取决于 Node 的模块自动探测 —— `.mjs` 是显式的，不依赖 Node 版本。（skill-forge 的两个钩子曾是建仓时写的
@@ -71,7 +77,14 @@ zcode-plugin/                          ← 市场源根目录
    会话启动或恢复时加载，运行中的回合不热加载。
 
 命名约束：插件 `name` 必须匹配 `^[a-z0-9][a-z0-9._-]{0,127}$`；命令文件名（去 `.md`）必须匹配
-`^[a-z0-9][a-z0-9_:-]{0,63}$`；SKILL.md 的 `description` **超过 1024 字符整条技能被丢弃**（非截断）。
+`^[a-z0-9][a-z0-9_:-]{0,63}$；SKILL.md 的 `description` **超过 1024 字符整条技能被丢弃**（非截断）。
+
+**搬上游 skill 之前先量两样**。一是清单成本：每条 skill 每轮都占 skill 清单预算（名字 + 描述 + 路径），
+用 `node plugins/skill-forge/scripts/skill-budget.mjs --cost <目录,…> --as <插件名>` 估。二是上游靠哪些字段控制行为：
+`disable-model-invocation: true`（只能人调）ZCode 不认，靠它约束的 skill 直接搬会变成模型可自动触发 ——
+这类改写成项目级命令。**纯 skill 的上游集放 `skills/`，不做插件**：手动复制即可用，不绑定 ZCode，也没有 bump 与镜像时序；
+需要钩子或命令的才做成插件。完整做法见项目技能 `.zcode/skills/upstream-skill-port`，实例是 `skills/` 下那 11 条
+（说明在 `docs/upstream/mattpocock-skills/README.md`）。
 
 ## 移除一个插件
 
@@ -112,6 +125,20 @@ zcode-plugin/                          ← 市场源根目录
 `description` 是**唯一触发依据** —— 别只写「一个关于 X 的技能」。
 > ⚠️ 用户级与项目级**同名**时用户级胜出（各技能根带 `priority`，升序取首个匹配）——
 > 分发技能时注意别撞仓库内已有的同名技能。
+
+## 新增一个子智能体
+
+与技能一样没有市场通道，但**一个文件就是一个子智能体**，放 `subagents/<name>.md`，手动复制到 `~/.zcode/agents/`
+（用户级只有这一个目录；项目级是 `<仓库>/.zcode/agents/`）。定义在**会话启动时**读取，装完要开新会话。
+
+1. 前言必填 `name`（与文件名一致，只用字母、数字、连字符）与 `description`；正文就是系统提示词，不能为空
+2. **`tools` 必须显式写出** —— 不写等于继承全部，你装的所有 MCP 工具的定义都会进它的上下文。
+   需要 `Skill` 的只能写在文件里：设置页的勾选清单固定九项，没有它（装好之后界面保存会保留清单外的名字）
+3. **不钉模型**：分发源里不写 `model` 与 `thoughtLevel`，让它们跟随派发会话；本机想固定模型，在设置页里选
+4. 体检 F 面比对 `subagents/<name>.md` ↔ `~/.zcode/agents/<name>.md`，模型与推理档位两行除外；报红以分发源为准
+5. `tests/subagents.test.mjs` 守着上面几条；改完跑 `node --test tests/subagents.test.mjs`
+
+约定与实测事实见 [subagents/README.md](subagents/README.md)。
 
 ## hooks 开发硬规矩（实测踩过的坑，别重复）
 

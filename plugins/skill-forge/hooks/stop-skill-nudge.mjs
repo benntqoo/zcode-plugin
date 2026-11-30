@@ -6,7 +6,7 @@
 // 防打扰三道闸（缺一不可）：
 //   1. stop_hook_active === true → 放行（这是因 block 而继续的那一轮，防震荡）
 //   2. 每个 session 最多推 1 次（状态文件节流）
-//   3. 信号保守：必须同时命中「完成动作 + 经验信号 + 具体路径」，且回复里没提到 SKILL.md
+//   3. 信号保守：必须同时命中「完成动作 + 经验信号 + 具体路径」，且回复里没提到 SKILL.md 或命令文件
 //
 // 设计取舍：不做静默沉淀。Stop block 会让模型多跑一整轮，用户要等、token 要烧。
 // 所以这里只兜底，主要驱动力放在 AGENTS.md 的常驻规则里。
@@ -42,8 +42,10 @@ try {
     emitPass();
   }
 
-  // 闸 3 之一：已经在沉淀了就不再推
-  if (/SKILL\.md|\.zcode[\\/]skills|skills[\\/][a-z0-9-]+[\\/]/i.test(message)) {
+  // 闸 3 之一：已经在沉淀了就不再推。命令也是一种沉淀落点 —— /skill-forge 会把只由人触发的流程写成命令
+  // （.zcode/commands/<名>.md 或 .agents/commands/<名>.md），回复里报的是命令路径时同样算「已经沉淀」，
+  // 否则会被再推一轮、逼出一个多余的 skill（2026-11-30 补）。
+  if (/SKILL\.md|\.zcode[\\/](?:skills|commands)|skills[\\/][a-z0-9-]+[\\/]|commands[\\/][a-z0-9-]+\.md/i.test(message)) {
     emitPass();
   }
 
@@ -72,6 +74,7 @@ try {
   }
 
   const skillsDirForMsg = target.skillsDir.replace(/\\/g, "/");
+  const commandsDirForMsg = join(target.root, ".zcode", "commands").replace(/\\/g, "/");
 
   // 闸 2：每 session 最多推 1 次
   // 状态落在插件数据目录（ZCode 会清掉临时目录，不能放那儿）；目录怎么定见文件末尾的 resolveStateDir。
@@ -121,6 +124,8 @@ try {
       "   frontmatter 只写 name / description / when_to_use / license / metadata。",
       "   description 写清「什么时候用」（250 字符截断后注入上下文，触发条件放最前面）。",
       "   写完一句话报路径。",
+      "   若这条东西只会在用户明确下令时才跑（多步、有副作用），改写成命令 `" +
+        commandsDirForMsg + "/<kebab-name>.md` —— 命令只能人调，不占 skill 清单预算。",
       "",
       "B. 确实没什么可复用（纯一次性操作 / 项目特有细节 / 已在其他 skill 覆盖）→ ",
       "   直接说明「本轮无需沉淀，原因：…」，不要写文件。",

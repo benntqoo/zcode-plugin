@@ -1,6 +1,6 @@
 # zcode-plugin
 
-**ZCode 的开源插件市场与技能库** —— 补上 ZCode 缺失的三条机制（记忆闭环、项目护栏、经验沉淀），并引入上游设计能力。
+**ZCode 的开源插件市场与技能库** —— 补上 ZCode 缺失的三条机制（记忆闭环、项目护栏、经验沉淀），并引入上游的设计能力与工程纪律 skill。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-ZCode-blue)
@@ -19,16 +19,16 @@
 
 | 插件 | 版本 | 类型 | 一句话 |
 |---|---|---|---|
-| [`skill-forge`](plugins/skill-forge/README.md) | 1.1.9 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
+| [`skill-forge`](plugins/skill-forge/README.md) | 1.2.0 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
 | [`memory-loop`](plugins/memory-loop/README.md) | 1.1.2 | 机制 · 记忆闭环 | agent 收尾时把值得长期保留的事实写入候选收件箱 → 按需蒸馏进 `MEMORY.md` → 会话开始自动注入 |
 | [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.14 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
 | [`impeccable`](plugins/impeccable/README.md) | 4.12.4 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
 
 #### skill-forge —— 经验自动沉淀
 
-任务收尾时，agent 若走了 5 步以上、踩过非显然的坑、或定下了会重复用到的约定，会自动把经验写成项目级 skill（落在 `<repo>/.zcode/skills/`，随 git 走、可 review）。
+任务收尾时，agent 若走了 5 步以上、踩过非显然的坑、或定下了会重复用到的约定，会自动把经验写成项目级 skill（落在 `<repo>/.zcode/skills/`，随 git 走、可 review）。只会在人明确下令时才跑的多步流程则写成命令（`.zcode/commands/`），不占 skill 清单预算。
 
-- **命令**：`/skill-forge`（手动触发沉淀）· `/skill-audit`（盘点 skill 库预算与同名遮蔽）
+- **命令**：`/skill-forge`（手动触发沉淀：skill 或命令）· `/skill-audit`（量 skill 清单用量，查同名遮蔽与规格）
 - **钩子**：`Stop`（沉淀提醒）+ `SessionStart`（compact/clear 后重注入规则）
 - **用法**：钩子装完即生效；三条铁律需追加到 `~/.zcode/AGENTS.md` 才常驻（主渠道——钩子只在 compact/clear 后补刀），可复制全文见其 README「安装」第 4 步
 
@@ -91,6 +91,25 @@ npx impeccable detect src/
 cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # 或 ln -s 软链
 ```
 
+另有一组来自上游 [mattpocock/skills](https://github.com/mattpocock/skills) 的 **11 条工程纪律 skill**（MIT，原样搬入、零改动）：`grilling`（盘问方案）、`tdd`（测试驱动）、`diagnosing-bugs`（先建能变红的反馈回路再立假设）、`codebase-design`（深模块词汇）、`domain-modeling`（`GLOSSARY.md` 与 ADR）、`code-review`（Standards 与 Spec 两轴评审）、`research`（只认一手来源的调研）、`prototype`（一次性原型）、`pr`（PR 正文的形状）、`wizard`（人工步骤向导）、`writing-for-agents`（写给 agent 看的文档）。它们是标准 skill 目录，不绑定 ZCode。装法相同，挑要用的：`cp -r skills/tdd ~/.agents/skills/tdd`。逐条说明、风险与取舍见 [docs/upstream/mattpocock-skills/README.md](docs/upstream/mattpocock-skills/README.md)。
+
+### 子智能体（手动安装）
+
+与 `skills/` 平行：一个文件一个子智能体，成品在 [`subagents/`](subagents/README.md) 里，复制过去就能用，不需要过设置页。
+
+| 子智能体 | 干什么 | 工具表 |
+|---|---|---|
+| [`standards-reviewer`](subagents/standards-reviewer.md) | 评审的 Standards 轴：对照仓库规范和坏味道基线审 diff | `Read`、`Bash` |
+| [`spec-reviewer`](subagents/spec-reviewer.md) | 评审的 Spec 轴：对照原始需求审 diff，找缺失、多做、做错 | `Read`、`Bash` |
+| [`researcher`](subagents/researcher.md) | 查一手来源，把带引用的结论写成一个文件 | `Read`、`Write`、`WebFetch`、`WebSearch`、`Bash` |
+| [`implementer`](subagents/implementer.md) | 在独立 worktree 里按一张票做一个竖切 | `Read`、`Edit`、`Write`、`Bash`、`Skill` |
+
+```bash
+cp subagents/*.md ~/.zcode/agents/      # 用户级只有这一个目录；装完开新会话
+```
+
+`implementer` 要的 `Skill` 不在设置页的勾选清单里，只能靠文件给 —— 这是把它们做成文件分发的原因。文件写法、验收与排错见 [subagents/README.md](subagents/README.md)。
+
 ## 安装
 
 1. ZCode → **Settings → Plugins** → **Create → Add marketplace** → 选本仓库目录（克隆到本地即可）
@@ -103,8 +122,8 @@ cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # 或 ln -s 软链
 ## 自检与测试
 
 ```bash
-node --test tests/*.test.mjs       # 单元 + 回归：死行判定对齐、python/钩子默认值逐字段相等、三插件项目根标记一致、记忆目录与收件箱、遥测命名与错误摘要、钩子脚本一律 .mjs、impeccable 钩子的预过滤决策（含项目声明扩展名后照常唤醒）、钩子入口的 fail-open 兜底及其遥测留痕、doc-budget.json 的 documents 按 id 合并、插件更新验收脚本的日志对账与安装态重定向
-node scripts/healthcheck.mjs       # 八面体检：版本对账 / 安装缓存逐字节 / 规范审计 / 体量闸 / 遥测 / 技能安装态 / 回归测试 / 文档链接
+node --test tests/*.test.mjs       # 单元 + 回归：死行判定对齐、python/钩子默认值逐字段相等、三插件项目根标记一致、记忆目录与收件箱、遥测命名与错误摘要、钩子脚本一律 .mjs、impeccable 钩子的预过滤决策（含项目声明扩展名后照常唤醒）、钩子入口的 fail-open 兜底及其遥测留痕、doc-budget.json 的 documents 按 id 合并、插件更新验收脚本的日志对账与安装态重定向、skill 清单用量估算的记账公式与发现范围、Stop 钩子对命令落点的放行、vendored skill 的文件哈希与悬空引用清单、子智能体分发源的规格与漂移比对
+node scripts/healthcheck.mjs       # 八面体检：版本对账 / 安装缓存逐字节 / 规范审计 / 体量闸 / 遥测 / 技能与子智能体安装态 / 回归测试 / 文档链接
 node scripts/healthcheck.mjs --ci  # CI 模式（跳过依赖本机安装态的面）
 node scripts/accept-plugin-update.mjs   # 插件 GUI 更新后的验收：激活清单 / 日志对账 / 安装态行为回归 / impeccable 启动分支（`--workspace <目录>` 顺带看某个仓的开场上下文）
 bash plugins/project-guardrails/test/entrypoints.test.sh   # 钩子直调回归（零配置注入 / 阈值合流 / 反向变异）
@@ -134,6 +153,8 @@ ZCode 的系统提示管线不弱，弱的是**可编程性与可移植性**。�
 | 单个插件的安装 / 验证 / 回滚 | `plugins/<name>/README.md` |
 | 参与贡献：新增插件 / 技能、hooks 开发规矩、排查手册 | [CONTRIBUTING.md](CONTRIBUTING.md) |
 | ZCode 能力缺口分析（选题依据） | [docs/analysis/zcode-capability-gaps.md](docs/analysis/zcode-capability-gaps.md) |
+| 子智能体：定义文件（复制即用）、文件写法、验收与排错 | [subagents/README.md](subagents/README.md) |
+| 上游 11 条工程纪律 skill 的来源、许可与取舍 | [docs/upstream/mattpocock-skills/README.md](docs/upstream/mattpocock-skills/README.md) |
 | 改插件代码前必读的项目规则 | [AGENTS.md](AGENTS.md) |
 | 交接文档：待办账本 + 日志段 | [HANDOFF.md](.agents/HANDOFF.md) |
 | 里程碑史：蒸馏后的长期结论 | [history.md](.agents/history.md) |
@@ -148,3 +169,5 @@ ZCode 的系统提示管线不弱，弱的是**可编程性与可移植性**。�
 **MIT** —— 见 [LICENSE](LICENSE)。
 
 `impeccable` 插件 vendor 自 [pbakaus/impeccable](https://github.com/pbakaus/impeccable)（**Apache-2.0**，版权属 Paul Bakaus 及贡献者，见 [plugins/impeccable/LICENSE](plugins/impeccable/LICENSE) 与 [NOTICE.md](plugins/impeccable/NOTICE.md)）。其上的适配层随本仓库以 MIT 分发。
+
+`skills/` 下来自 [mattpocock/skills](https://github.com/mattpocock/skills) 的 11 条技能 vendor 自上游（**MIT**，版权属 Matt Pocock，见 [docs/upstream/mattpocock-skills/LICENSE](docs/upstream/mattpocock-skills/LICENSE)）；把它们复制到别处时请把许可一并带上。

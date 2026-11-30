@@ -10,7 +10,8 @@
 //   D. 文档体量闸      子进程跑 doc-protocol 的 check-doc-budget.py（本机装了才跑；
 //                       摘要里的 [未检] 算失败 —— 某项没被校验不等于通过）
 //   E. 钩子遥测摘要    ~/.zcode/hooks/plugin-telemetry.jsonl（装了遥测才有；只读，不判失败）
-//   F. 技能分发源↔安装态 skills/<名> ↔ ~/.agents/skills、~/.zcode/skills 逐字节比对
+//   F. 分发源↔安装态    skills/<名> ↔ ~/.agents/skills、~/.zcode/skills 逐字节比对；
+//                       subagents/<名>.md ↔ ~/.zcode/agents/（模型与推理档位两行是本机设置，不比）
 //   G. 回归测试        node --test tests/ + project-guardrails 的 bash 套件
 //   H. 文档相对链接    scripts/check-md-links.mjs（根文档 / .agents / docs；归档目录不查）
 //
@@ -26,7 +27,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const CI = process.argv.includes("--ci") || !!process.env.CI;
@@ -270,16 +271,18 @@ function checkTelemetry() {
   }
 }
 
-// ---- F. 技能分发源 ↔ 安装态 ----
+// ---- F. 分发源 ↔ 安装态（技能目录、子智能体文件） ----
 
 function checkSkillDrift() {
   if (CI) return;
-  head("F] 技能分发源 ↔ 安装态（skills/<名> ↔ ~/.agents/skills、~/.zcode/skills）");
+  head("F] 分发源 ↔ 安装态（skills/<名>、subagents/<名>.md ↔ 用户级安装态）");
   const srcRoot = join(ROOT, "skills");
-  if (!existsSync(srcRoot)) {
-    console.log("  ⏭️ 仓库没有 skills/，跳过");
-    return;
-  }
+  if (existsSync(srcRoot)) checkSkillDirDrift(srcRoot);
+  else console.log("  ⏭️ 仓库没有 skills/，跳过");
+  checkSubagentDrift();
+}
+
+function checkSkillDirDrift(srcRoot) {
   const destRoots = [
     join(homedir(), ".agents", "skills"),
     join(homedir(), ".zcode", "skills"),
@@ -303,6 +306,75 @@ function checkSkillDrift() {
         for (const d of diffs.slice(0, 10)) console.log(`       ${d}`);
         console.log("       ⇒ 以仓库源为准：把本机改动回流 skills/，再重铺安装态");
       }
+    }
+  }
+}
+
+/**
+ * 子智能体定义里「换一台机器也该一样」的部分。只在前言范围内动三刀，正文原样：
+ *   - 换行统一成 LF；
+ *   - 去掉 `model` 与 `thoughtLevel` 两行 —— 它们是本机设置：界面上「继承默认」不写它们，
+ *     选了具体模型就固定成那个。分发源（subagents/<名>.md）不钉模型，安装态可以钉，不算分叉；
+ *   - 去掉前言结束线之后的空行与文件末尾的空白（设置页保存出的文件在结束线后多一个空行）。
+ */
+export function portableAgent(text) {
+  return splitAgent(text).portable;
+}
+
+/** 比较一份子智能体定义的分发源与安装态。equal 为真时 override 列出安装态里被忽略的本机设置。 */
+export function compareAgentDefinition(src, dest) {
+  const a = portableAgent(src);
+  const b = portableAgent(dest);
+  const override = splitAgent(dest).local.map(([key, value]) => `${key}:${value.trim()}`);
+  if (a === b) return { equal: true, override, diffs: [] };
+  // 去掉结尾换行再按行拆：否则末尾那个空元素会把「仅一侧有」的行号推后一行
+  const aLines = a.replace(/\n$/, "").split("\n");
+  const bLines = b.replace(/\n$/, "").split("\n");
+  const diffs = [];
+  const n = Math.max(aLines.length, bLines.length);
+  for (let i = 0; i < n && diffs.length < 6; i++) {
+    if (aLines[i] === bLines[i]) continue;
+    if (aLines[i] === undefined) diffs.push(`仅安装态有（第 ${i + 1} 行起）: ${bLines[i]}`);
+    else if (bLines[i] === undefined) diffs.push(`仅分发源有（第 ${i + 1} 行起）: ${aLines[i]}`);
+    else diffs.push(`第 ${i + 1} 行: 分发源「${aLines[i].trim()}」≠ 安装态「${bLines[i].trim()}」`);
+  }
+  return { equal: false, override, diffs };
+}
+
+const LOCAL_KEYS = ["model", "thoughtLevel"];
+
+/** 拆出前言与正文，算出可移植形态；local 是前言里被视作本机设置的键值。没有前言时整篇当正文。 */
+function splitAgent(text) {
+  const t = String(text).replace(/\r\n/g, "\n");
+  const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(t);
+  if (!m) return { portable: t.replace(/\s*$/, "\n"), local: [] };
+  const lines = m[1].split("\n");
+  const local = lines.map((line) => /^(model|thoughtLevel):([^\n]*)$/.exec(line)).filter(Boolean).map((e) => [e[1], e[2]]);
+  const fm = lines.filter((line) => !LOCAL_KEYS.some((k) => line.startsWith(k + ":")));
+  // 末尾统一成恰好一个换行：手写的源文件常常没有结尾换行，设置页保存的有
+  const body = m[2].replace(/^\n+/, "").replace(/\s*$/, "\n");
+  return { portable: `---\n${fm.join("\n")}\n---\n${body}`, local };
+}
+
+function checkSubagentDrift() {
+  const srcRoot = join(ROOT, "subagents");
+  if (!existsSync(srcRoot)) return;
+  console.log("  -- 子智能体：subagents/<名>.md ↔ ~/.zcode/agents/（模型与推理档位是本机设置，不比）");
+  const destRoot = join(homedir(), ".zcode", "agents");
+  for (const file of readdirSync(srcRoot).filter((f) => f.endsWith(".md") && f !== "README.md").sort()) {
+    const dest = join(destRoot, file);
+    if (!existsSync(dest)) {
+      console.log(`  ⏭️ ${file}: 本机未安装，跳过`);
+      continue;
+    }
+    const r = compareAgentDefinition(readFileSync(join(srcRoot, file), "utf-8"), readFileSync(dest, "utf-8"));
+    const note = r.override.length ? `；本机设置：${r.override.join("、")}` : "";
+    if (r.equal) console.log(`  ✅ ${file}  分发源 = 安装态（~/.zcode/agents/${file}${note}）`);
+    else {
+      hardFails++;
+      console.log(`  ❌ ${file}  分发源 ≠ 安装态（~/.zcode/agents/${file}${note}）:`);
+      for (const d of r.diffs) console.log(`       ${d}`);
+      console.log("       ⇒ 以仓库源为准：本机改动先回流 subagents/，再重新复制（模型行除外）");
     }
   }
 }
@@ -375,16 +447,18 @@ function checkLinks() {
   }
 }
 
-// ---- 主流程 ----
+// ---- 主流程（被直接运行才跑；被测试 import 时不跑）----
 
-checkVersions();
-checkCache();
-checkAudit();
-checkBudget();
-checkTelemetry();
-checkSkillDrift();
-checkRegression();
-checkLinks();
+if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+  checkVersions();
+  checkCache();
+  checkAudit();
+  checkBudget();
+  checkTelemetry();
+  checkSkillDrift();
+  checkRegression();
+  checkLinks();
 
-console.log(`\n== healthcheck 结果: ${hardFails === 0 ? "PASS" : `FAIL（${hardFails} 硬失败）`} ==`);
-process.exit(hardFails === 0 ? 0 : 1);
+  console.log(`\n== healthcheck 结果: ${hardFails === 0 ? "PASS" : `FAIL（${hardFails} 硬失败）`} ==`);
+  process.exit(hardFails === 0 ? 0 : 1);
+}

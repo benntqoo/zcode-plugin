@@ -27,6 +27,9 @@ ZCode 本地插件市场仓库：`plugins/` 下每个子目录是一个可安装
   （`hooks.json` / `hooks/` / `commands/` / README）。更新走插件 README 的 re-vendor runbook，更新前先看上游
   是否动了钩子协议或扫描范围（钩子预过滤的否认表不得与上游 `ALLOWED_EXTS` 相交；名单上的类型项目可经
   `detector.extensions` 声明，wrapper 放行前先查它——引擎的实测语义在 `tests/impeccable-declared-ext.test.mjs` 文件头）。
+- **`skills/` 里的上游 skill 零改动**（来自 mattpocock/skills 的 11 条）。来源、许可与哈希清单在
+  `docs/upstream/mattpocock-skills/`，由 `tests/vendored-skills.test.mjs` 守文件哈希与「对没搬 skill 的引用清单」：
+  re-vendor 后那条清单红了，先决定搬不搬被引用的 skill，再改测试里的已知清单与来源说明（2026-12-01）。
 
 ## 几处必须保持一致的东西
 
@@ -43,6 +46,10 @@ ZCode 本地插件市场仓库：`plugins/` 下每个子目录是一个可安装
 - **技能分发源与安装态逐字节一致**：`skills/doc-protocol/` ↔ `~/.agents/skills/doc-protocol/`。
   改协议或脚本时两侧同轮同步（体检 F 面比对）。只改一侧，下次照 README 重装就把协议退回旧版。
   安全钩子不许用 `cp` 覆盖 `.py`：在另一侧用 Edit 重放同样的修改，再 `diff` 兜底。
+- **子智能体的分发源与安装态一致**：`subagents/<名>.md` ↔ `~/.zcode/agents/<名>.md`，体检 F 面比对，
+  **模型与推理档位两行除外**（本机设置，分发源不钉模型）。改了分发源要重新复制并开新会话；本机的改动先回流分发源。
+  分发源里 `tools` 必须显式写出 —— 设置页的勾选清单里没有 `Skill`，`implementer` 要它只能靠文件
+  （`tests/subagents.test.mjs` 守着规格；2026-12-01）。
 - **改了钩子行为就同步它的回归套件并跑一遍**：`plugins/project-guardrails/test/entrypoints.test.sh`
   与 `tests/`。默认值变了，套件夹具要跟着搬。「通过」不等于测到了东西——夹具指空时，
   比对类断言会空对空假绿。**新写「按路径 spawn 钩子入口」的测试，入口用 `tests/support/plugin-file.mjs` 的
