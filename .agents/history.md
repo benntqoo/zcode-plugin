@@ -3,6 +3,26 @@
 蒸馏后的长期结论与硬边界。**新条目加在最上面**；每条 = 战役级结论 + 提交范围指针。
 过程细节查 `.agents/HANDOFF.md` 日志段或 `.agents/archive/`；逐行历史用 `git log`。
 
+## 2026-11-30 — 设计插件收敛：impeccable 升 4.12.0、taste-skill 移出市场
+
+评估两个 vendor 设计插件是否臃肿之后，用户拍板三项：impeccable 跟进上游、钩子加非界面文件预过滤、
+taste-skill 移出市场。过程在 HANDOFF 第 32 段；提交范围用
+`git log --oneline -- plugins/impeccable tests/impeccable-hook.test.mjs` 查。
+
+**结论**：
+- **vendor 套件的重量是它的工作方式，删不动。** taste-skill 的体积来自离线素材库和「首页前必读」的手册，
+  SKILL.md 明确引用 `_demo` 里的文件作拷贝源——取舍只能整体做（留或移），不能在本仓瘦身。
+- **两个审美插件的规则互相抵触**（图标、明暗、胶囊按钮各一条），同一次建站只能加载一个；
+  分工靠显式调用维持，不靠自动触发。
+- **检索型上游 skill 不装成常驻 skill**——description 带 MANDATORY、每次调用联网的那一类。
+  Google 的 modern-web-guidance 属于这一类，而且它是「Web 平台实现」维度，不是审美；需要时用它的 CLI。
+- **适配层的预过滤用否认表，不用白名单**：没把握就启动引擎，只会多扫不会漏扫。否认表与上游扫描范围
+  是两套实现守同一个不变量，必须留对照测试，re-vendor 时对照上游更新副本。
+- **`github.com` 被重置时的取件路线**：上游产物走 Git Data API 逐个取 blob 并用 blob 哈希校验；
+  发布件走 Release Assets API，不经 `github.com` 跳转。
+- **从市场移除插件是一串动作**：删目录、市场条目、根 README 双语、AGENTS 规则、体检容得下「已装未卸」、
+  用户在 GUI 卸载。少最后一环，安装态会一直留着并报红。
+
 ## 2026-11-29 — 记忆候选改制：从自动抓取到 agent 写事实（b74ab1d）
 
 memory-loop 原先在每轮结束时截「回复前 400 字」当候选：实测九成以上是被截断的汇报开头，

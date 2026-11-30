@@ -13,10 +13,7 @@
 | 状态 | 事项 | 来源段 | 下一步 / 触发线 / 验证日期 | 备注 |
 |---|---|---|---|---|
 | 🟡 挂起 | impeccable 上游 issue 跟进 | 二十二 | 已提交 [#1470](https://github.com/pbakaus/impeccable/issues/1470)（Open，needs triage）；触发线=上游回复或要求拆分时处理 | 草稿存 [docs/upstream/impeccable-detector-issue-draft-2026-11-14.md](../docs/upstream/impeccable-detector-issue-draft-2026-11-14.md) |
-| 🟡 挂起 | taste-skill 轨二（slop 审计/重设计）+ description 自动触发观察 | 二十三 | 触发线=用户想跑轨二，或下次真实建站会话顺带记录是否自动触发（显式触发名已实证 `taste-skill:design-taste-frontend`） | 夹具在 `D:\Code\taste-skill-test\slop-sample.html`；§23 补记3 |
 | 🟡 挂起 | ZCode 原生 Project Memory 开关与 memory-loop 职责重叠，二选一 | 归档·七 | 触发线=用户点名处理。原生项在 `Settings → General → Memory`（默认关），不可浏览不可清除；memory-loop 的产物可 review 可入库 | 从归档主题节「七、遗留问题」并回；原文=archive/handoff-topic-sections-2026-10.md |
-| ⏳ 验证点 | GUI 更新到 pg 1.1.8 / sf 1.1.7 后，healthcheck A/B 面转绿 | 30 | 过期判据=下轮定时体检（每 2 天）仍红则升级 🔴；验收=A 面四项相等、B 面两插件「缓存 = 仓库源」 | 纯文档改动（README）也 bump 版本，为的是让安装缓存与仓库源重新一致 |
-| 🟡 挂起 | impeccable / taste-skill 的 re-vendor runbook 写「三处版本号对齐」，漏了根 README 的两张插件表 | 30 | 触发线=下次 re-vendor 任一插件时，把两份插件 README 的 runbook 第 3 步改成四处 | 平时不动：这两个插件版本号绑上游，纯文档改动没法 bump，改了安装缓存会一直不同步 |
 | 🔴 待办 | doc-budget.json 派生节路径不跟随交接文档：仓库只声明 `documents[].path` 时，账本 / 补记 / 段头检查仍读默认路径而静默跳过，钩子的零配置注入也不生效 | 29 | 触发线=有仓库把交接文档放在非默认位置，或下次改 project-guardrails 时一并做（python 与钩子 `defaultSpecs` 让未显式指定 path 的三节继承交接文档路径，需 bump）；此前靠 README 说明兜底 | 实证=验证用例 D（三项全 `[未检]`、exit 0）；三个仓目前都没踩到 |
 
 ---
@@ -460,3 +457,85 @@ stock 短语 / 无出处 proof-figure / 感叹号）。测试流程、验收口�
 **后续（同日）**：stock-agent 由用户选择直接推送，不做抹除——推送前只读扫描了那 431 条：无密钥、无私网地址、无个人信息，几处命中都是误报（解释某个 token 是什么的文字、政府网站链接里的哈希、本机预览地址）。本地备份分支 `backup/pre-scrub-20261130` 也由用户删除。
 
 **账本对账**：🟡「未推送的提交历史里仍带原始候选」落冷层。
+
+## 2026-11-30(第32段)设计插件收敛 —— impeccable 升 4.12.0 + 钩子预过滤，taste-skill 移出市场
+
+**起因**：用户问两个设计插件是否臃肿、Google 的 modern-web-guidance 能否替代。评估结论（数字为本轮实测）：
+taste-skill 占本仓跟踪字节的 93%，重量来自离线素材库与必读手册，在本仓删不动；impeccable 克制
+（入口 12.8 KB，按需加载）；modern-web-guidance 是「Web 平台实现」维度而不是审美，且 description 写着
+MANDATORY、每次调用要联网——不装成 skill，需要时用它的 CLI。两个审美插件的规则互相抵触（图标、明暗、
+胶囊按钮各一条），同一次建站只能加载一个。用户三项全选，以下为落地记录。
+
+**做了什么**：
+
+- **impeccable 4.9.1 → 4.12.0**：上游 tag `skill-v4.12.0`（commit `e8bb443`）。21 个文件有改动、新增
+  `reference/degraded/motion-reviewer.md`、无删除；`NOTICE.md` 同步，`LICENSE` 未变；仍排除 Codex 专用的
+  `agents/`。启动器只加了反斜杠路径解析、下载报错与暂存文件清理，钩子协议不变（`resolve_harness` 的
+  fallback 仍是 `claude`，hook 仍只提醒不拦截）。检测器规则数两版相同（`detect --list-rules`）。
+- **引擎 0.1.24 → 0.1.32**（skill 的 `scripts/VERSION` 钉死）：经 Release Assets API 取发布件
+  （`gh release download`），放入 `~/.impeccable/bin/0.1.32/`；sha256 与发布值、与 skill 内
+  `engine-checksums.txt` 三方一致，启动器首跑校验并打 `.verified` 戳。旧 0.1.24 留给尚未更新的安装态。
+- **钩子预过滤**：`hooks/lib/hook-core.mjs` 承载决策，入口 `design-hook.mjs` 只负责接线。否认表只收
+  引擎永远不扫的类型（文档 / 数据 / 非界面源码 / 二进制），其余一律启动引擎；取路径的字段与顺序同
+  引擎的 `resolveTargetFiles`。`tests/impeccable-hook.test.mjs` 留了与上游 `ALLOWED_EXTS` 的对照。
+- **taste-skill 移出**：删 `plugins/taste-skill/`（删前核实 1636 个跟踪文件无本地改动、无未跟踪文件）、
+  `marketplace.json` 条目、根 README 双语的小节与 License、`AGENTS.md` 的 vendored 规则。
+- **顺带的订正**（都是与代码不符的旧说法）：impeccable 插件 README 的 re-vendor runbook「三处版本号」
+  改成四处并改为按 tag 取件；钩子退出码语义（旧文写「任何失败退出 0」，代码是如实传导）；「上游支持
+  19 个工具」改为不落数字。`scripts/healthcheck.mjs` 的 B 面容得下「已安装但市场里已移除」。
+
+**验证证据**：
+
+- 上游文件逐字节：仓库里的 65 个（skill 63 个 + `LICENSE` + `NOTICE.md`）`git hash-object --no-filters`
+  与上游树的 sha 全等。
+- `node --test tests/*.test.mjs` 58 条全过（新增 13 条）；`entrypoints.test.sh` 42 条全过；
+  `healthcheck --ci` PASS；本机 healthcheck 的 C–H 全绿，3 条硬失败都是 GUI 操作前的预期信号（账本 ⏳）。
+- 预过滤实测（仓库源的 wrapper，各 3 次）：非界面文件 167 → 95 ms；界面文件照常进引擎并出 findings。
+- 插件校验器只剩已记录的上游误报（live-browser.js 自带的 TODO）；相对链接全部可达；新文件没有被忽略。
+
+**踩到的坑**（做法已进技能，这里只留事实）：
+
+- 否认表首版把 `.split(' ')` 接在拼接表达式末尾——它只作用于最后一个字面量，结果成了一组单个字符，
+  等于什么都不拦。单测 3 条红、实测耗时没降，两路同时抓到。
+- 本机 `github.com` 直连超时 / 连接重置（`git clone`、WebFetch 都不通），`api.github.com`、`codeload`、
+  发布 CDN、npm 可达——上游产物因此走 Git Data API 逐个取 blob。
+- Mimosa 把只读的 `sed -n <源码文件>` 当成写源码，同一条命令里的其它源码路径一起连坐。
+- 体检 B 面对着「已装未卸」的插件直接 `scandir` 抛 ENOENT，C–H 全没跑——移除插件必踩，已修。
+- 账本原「taste-skill 轨二」行指向的夹具目录 `D:\Code\taste-skill-test\` 已不存在。
+
+**方法沉淀**：`.zcode/skills/upstream-skill-port/`（量常驻成本、API 取件、预过滤用否认表、移除插件的
+动作清单）、`.zcode/skills/mimosa-guarded-edits/`（`sed -n` 误拦）。里程碑结论蒸馏进 `history.md`。
+
+**账本对账**：「taste-skill 轨二」「re-vendor runbook 三处版本号」两行投影冷层并删除（前者因插件移出
+而失效，后者已修）；新增 ⏳ 1 行（impeccable 4.12.0 的 GUI 更新 + taste-skill 卸载）。
+
+**提交**：本段写入时用户没有要求提交，全部改动留在工作区；此前的 4 笔未推送提交是上一段遗留，以 git 实查为准。
+
+**补记1（同日，GUI 更新与卸载完成）**：用户在 GUI 里更新了 impeccable、卸载了 taste-skill。实查：
+`installed_plugins.json` 激活 impeccable 4.12.0 = manifest = marketplace，taste-skill 已不在列表；
+healthcheck 八面全绿（退出码 0）；安装态的 wrapper 对非界面文件约 95 ms、对界面文件走引擎
+（`engine-probe` 返回 0.1.32）。账本 ⏳ 投影冷层后删除。
+
+原想留一项「预过滤在真实会话里生效」的验证点，实测找不到可用的观测标记，没有入表（验证不了的
+验证点是伪待办）：ZCode 日志只逐次记录 PreToolUse 钩子（`hook.run.allowed`），PostToolUse 不记录；
+引擎被唤醒也不留逐次痕迹（`hook-claims` 是进程级的临时文件，会被清理——让引擎直接处理一次 `.md`
+编辑，前后文件数不变）。支持它会生效的依据有三条：CONTRIBUTING 记的信封「snake_case 与 camelCase
+双写」；`tool_input` 就是工具入参，而 Edit / Write 的入参名是 `file_path`；第 22 段的 GUI 实测里
+引擎从真实信封取到过路径，wrapper 读的是同一个字段。要在真实会话里观测，得给这个钩子加遥测，
+那会带出「只改适配层怎么 bump 版本」的问题——没做，等用户定。
+
+同轮核对文档：根 README 双语的测试说明补上预过滤一项；CONTRIBUTING 新增「移除一个插件」一节。
+
+定时体检任务（automation-61893339）的提示词改了两处：第 ④ 条原先写死了「等更新的是 memory-loop、
+project-guardrails」（2026-11-19 的状态），改为按账本 ⏳ 验证点判断；第 ③ 条列入「体检中途崩溃」与
+「B 面报已安装但市场里已移除」。调度没动（每 2 天 09:00）。实查上次运行是 11-27，下次 12-01。
+
+ZCode 保留的旧缓存（`cache/…/impeccable/4.9.1`）与旧引擎 `~/.impeccable/bin/0.1.24` 不再被引用，没有删。
+
+**补记2（同日，按用户要求提交）**：落在新分支 `feat/design-plugins-converge`——会话当时在 `main` 上，
+分支去向用户没有选，按默认先开分支；`main` 仍停在 `06e5220`，并入只需快进。三笔：
+`081767d` feat(impeccable)，4.12.0 + 钩子预过滤，根 README 双语与 `marketplace.json` 只含与 impeccable
+相关的改动；`a127787` chore(plugins)，taste-skill 移出市场，含 healthcheck 的 B 面、`AGENTS.md`、
+CONTRIBUTING；书账与两个技能随本补记在第三笔里，并带上此前未提交的账本投影
+（pg 1.1.8 / sf 1.1.7 的 GUI 更新验证）。提交前体检全绿（单测 58、钩子套件 42、CI 模式 PASS）。
+提交时没有推送（用户只要求提交）。

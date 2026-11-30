@@ -17,3 +17,7 @@
 - 2026-11-29 | pg 1.1.7 的 GUI 更新验证 ✅ 激活 1.1.7 = manifest，安装缓存与仓库源逐字节一致（healthcheck A / B 面实查）。ml 1.0.6 只核实了激活口径，缓存比对没在该版本上做（仓库源已前进到 1.1.0），由新的 ⏳（ml 1.1.0）覆盖 | 原账本行（§28 ⏳，pg 部分）
 - 2026-11-29 | ml 1.1.0 的 GUI 更新验证 ✅ 激活 1.1.0 = manifest，安装缓存与仓库源逐字节一致（healthcheck 八面全绿）；用安装态副本在临时项目里跑通 add → pending → SessionStart 注入「待蒸馏 1 条」→ clear-inbox 清空。开场那一项是直接调用安装态钩子脚本验证的 | 原账本行（§29 补记2 ⏳）
 - 2026-11-30 | 未推送提交历史里的原始候选 ✅ 已抹除：本地重建 7 个未推送提交（候选文件只存在于前 4 个），随后推送；文档与提交说明里的引用同步换成新哈希，对照表见 §31。旧链留在本地分支 backup/pre-scrub-20261130，不进远端。承接上面 11-29 那行的「未了」 | 原账本行（§29 补记2 🟡）
+- 2026-11-30 | pg 1.1.8 / sf 1.1.7 的 GUI 更新验证 ✅ 激活 = manifest，安装缓存与仓库源逐字节一致（healthcheck 八面全绿）。纯文档改动（README）带 bump，为的是让安装缓存与仓库源重新一致 | 原账本行（§30 ⏳）
+- 2026-11-30 | taste-skill 轨二（slop 审计 / 重设计）+ description 自动触发观察 ✅ 随插件移出市场而失效（第 32 段，用户拍板）：不再是市场件，轨二无从跑；行里指向的夹具目录 `D:\Code\taste-skill-test\` 也已不存在 | 原账本行（§二十三）
+- 2026-11-30 | impeccable / taste-skill 的 re-vendor runbook「三处版本号对齐」✅ impeccable 插件 README 已改成四处并改为按 tag 取件（第 32 段，随 4.12.0 re-vendor）；taste-skill 部分随插件移出而失效。改动未提交 | 原账本行（§30）
+- 2026-11-30 | impeccable 4.12.0 的 GUI 更新 + taste-skill 卸载 ✅ 注册表实查：激活 impeccable = manifest = marketplace = 4.12.0，taste-skill 已不在 `installed_plugins.json`；安装缓存与仓库源逐字节一致，healthcheck 八面全绿（第 32 段补记1）。原想另留「预过滤在真实会话生效」的 ⏳，实测没有可用的观测标记，未入表（依据与原因见第 32 段补记1） | 原账本行（§三十二 ⏳）
