@@ -5,7 +5,7 @@ when_to_use: 改 project-guardrails 钩子或 doc-protocol 体量闸这类「两
 license: MIT
 metadata:
   author: agent
-  version: 1.3.2
+  version: 1.3.3
 ---
 
 # 修 bug 之后，怎么证明测试测到了东西
@@ -41,6 +41,10 @@ metadata:
 - 交接文档里一个章节标题都没有：闸的账本区从首个二级标题起，找不到就从头算，整个文件成了账本，
   账本节的超限混进 exit code。夹具里放一个正常的账本节。
 - 断言了一侧根本不消费的字段（钩子的默认条目不带 `required`，只有闸用它）。
+- 给工具自己做反向检验时同理（11-30，验 `scripts/accept-plugin-update.mjs`）：假的安装态要用**完整的插件目录** ——
+  只拷 `hooks/` 时遥测里的插件名跟着目录名变，兜底测试六条陪着红；靠改 `HOME` 造假环境会把引擎缓存一起挪走，
+  D 面也红。先数红的条数、对名字，多出来的红当夹具问题查；给工具开一个可注入的入口（`--manifest`）比改环境变量干净。
+  按文件内容做发现的规则，连注释和用例标题里的字面量都算 —— 别在那里照抄标记。
 
 做法：断言**违规清单本身**（`violations.map(code)` 再 deepEqual），别只断言 exit code；期望值由夹具的数组给出。
 往 shell 变量里拼 JSON 模板（`printf "$TPL" '<片段>'`）时，把生成的文件 `cat` 出来看一眼 —— 花括号多一个少一个，

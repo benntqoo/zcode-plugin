@@ -5,18 +5,19 @@ when_to_use: 账本里有「某插件在 GUI 里更新并验证」这类行；�
 license: MIT
 metadata:
   author: agent
-  version: 1.4.2
+  version: 1.5.1
 ---
 
 # 插件 GUI 更新后的验收
 
-更新插件后「版本号对上了」只说明版本字符串换过了，文件可能是旧的（见下面「A 绿、B 红」）。验收要回答四个问题，各用一层证据：
+更新插件后「版本号对上了」只说明版本字符串换过了，文件可能是旧的（见下面「A 绿、B 红」）。验收要回答四个问题，各用一层证据。
+前三个问题的工具是现成的 —— 体检加 `scripts/accept-plugin-update.mjs`，只有真实会话探针要人手放夹具：
 
 | 层 | 回答什么 | 怎么做 | 看什么 |
 |---|---|---|---|
 | ① 体检 | 文件对不对 | `node scripts/healthcheck.mjs` | 八面全绿。A 版本三方对账（manifest = marketplace = 激活）、B 安装缓存逐字节。B 绿之后，回归套件跑的仓库源就等于安装态；A 绿 B 红见下节 |
-| ② ZCode 日志 | 新会话加载的是不是新的、钩子有没有失败 | `~/.zcode/cli/log/zcode-<日期>.jsonl`，按 `installed_plugins.json` 的 `updatedAt` 切开（只更新了个别插件时按它的切，其余的不变） | `bootstrap.app.startup.plugins.completed`（`diagnosticCount` 为 0）发生在更新之后；`hook.session_start_context.resolved`；`hook.run.allowed` 按 `context.source` 分钩子、`context.toolName` 分工具计数，与本会话 `tool.call.started` 逐项对得上；没有 `hook.run.failed` |
-| ③ 安装态直调 | 各入口在新版本上的行为 | 入口路径取激活 `installPath`，写死成常量，脚本开头与清单核对；`PLUGIN_TELEMETRY=off`，数据目录指到临时目录 | 六入口的对照组 + 故障组、账本索引夹具、impeccable 两条启动分支、一条安装态对仓库源的区分性用例 |
+| ② ZCode 日志 | 新会话加载的是不是新的、钩子有没有失败 | `node scripts/accept-plugin-update.mjs` 的 B 面 | 插件解析 `diagnosticCount` 为 0、开场上下文 `written`、没有 `hook.run.failed`、每次已完成的工具调用都留下了各钩子的放行行。更新之后还没有会话记录时它标「跳过」—— 新开或恢复一次会话再跑 |
+| ③ 安装态行为 | 各入口在安装态上的行为 | 同一个脚本的 C 面（仓库里按路径 spawn 入口的测试跑在安装缓存上）、D 面（impeccable 两条启动分支与预过滤）；`--workspace <目录>` 顺带看某个仓的开场上下文 | 全绿。B 面红时，C 面红的就是安装态缺的行为 |
 | ④ 真实会话探针 | 宿主 → 钩子 → 宿主这条回路 | 三条探针（见下） | 工具结果里的拒绝理由 / 附加上下文 |
 
 ## A 绿、B 红：同版本号下的陈旧快照（2026-11-30 实证，pg 1.1.12）
@@ -36,13 +37,15 @@ metadata:
    缓存 mtime 早于仓库 mtime 的文件 = 快照之后又改过的。镜像目录的 mtime 晚于 `installed_plugins.json` 的
    `updatedAt` = 先装后刷。
 
-**行为证据**（字节差异之外再要一条，见 ③ 的区分性用例）：同一个「新版本才有」的夹具，安装态与仓库源各跑一次入口，
-安装态应当与仓库源同宽。本次是 bash 套件 A24 的夹具（显式 `ledger.from` 一行都不命中）—— 安装态仍列「活账本」，
-仓库源不列；再拿真实工作区只读跑一遍，症状原样复现。
+**行为证据**（字节差异之外再要一条）：跑 `node scripts/accept-plugin-update.mjs` —— C 面把仓库里的行为测试原样跑在
+安装缓存上，红的就是安装态缺的行为。11-30 实证：pg 1.1.12 的旧快照上，账本索引那条区分性用例红（显式 `ledger.from`
+一行都不命中时仍列「活账本」）；把 pg 指到一个「退回拼接」的完整拷贝上做反向检验（`--manifest <假清单>`），
+只有 guard 的三条红、其余全绿。`--workspace <目录>` 直接打出安装态钩子对某个真实工作区的开场输出
+（当时 OpenScriptWriter 的那一行还带着「活账本 117 KB(5 死行)」）。
 
-**修法**：再 bump 一次（四处一起动），GUI 里刷新市场后更新；不要手改缓存，更新后以体检 B 面为准。
-刷新动作在 `zcode-*.jsonl` 里没有事件，别去 `find ~/.zcode` 找（目录太大，会超时）；窗口内 `bootstrap.app.startup.*`
-的时间只作旁证。
+**修法**：再 bump 一次（四处一起动），GUI 里刷新市场后更新；不要手改缓存。复测 = 体检八面全绿 +
+`node scripts/accept-plugin-update.mjs` PASS。刷新动作在 `zcode-*.jsonl` 里没有事件，别去 `find ~/.zcode` 找
+（目录太大，会超时）；窗口内 `bootstrap.app.startup.*` 的时间只作旁证。
 
 **bump 之后又动了插件目录时自查**：看镜像目录里该插件的 `plugin.json` —— 版本还是旧的 = 尚无带新版本号的快照，
 接着改；已是新的而工作树还在变 = 半成品快照已存在，收尾时再 bump 一次。
@@ -50,9 +53,14 @@ metadata:
 
 ## 日志能证明什么
 
+B 面就是按这些事实写的；判据本身由 `tests/acceptance.test.mjs` 用合成的日志记录守着。
+
 `zcode-*.jsonl` 只记 `hook.run.allowed`（每个放行的 PreToolUse 钩子一行）和失败。**deny 与 PostToolUse 钩子的运行
 不留任何行**（2026-11-30 实证：被拒的那次调用只有其它钩子的放行行、没有 `tool.call.started`；impeccable 回了话，
 也没有 PostToolUse 行）。所以「日志零失败」只覆盖放行与失败两类事件，deny / PostToolUse 的证据只能取自工具结果。
+对账因此按**已完成的调用**比（有 `tool.call.completed` 的才算），并且按调用 id 比、不按数量 —— 刚开始还没完成的调用
+已经留下了放行行，数数量会被它抵消。不挑工具的钩子（本市场里不带 matcher 的 PreToolUse）一行都没有时单列一条，
+不让「没出现过」等于「没问题」。
 日志正文不含脚本路径，「加载的是新版本」靠激活清单的 `installPath` 加插件解析事件的时间来闭合。
 落盘有约一分钟的延迟，刚发生的事查不到先别下结论。
 **MCP server 连没连上**（11-30 实证，jev-decisions）：找 `mcp.server.connected`，`context.mcpServerName` 形如
@@ -62,7 +70,7 @@ metadata:
 每条放行记录的 `durationMs` 是宿主侧端到端的钩子耗时（含进程启动）—— 文档里的钩子性能数字从这里取，别用单次手测
 （复核命令见仓库 `CONTRIBUTING.md`「async: true 的真实语义」一节）。
 
-**恢复的会话也会换上新钩子**（11-30 实证一次）：README 说「hook 配置在会话启动时快照，运行中的会话不热加载」。
+**恢复的会话也会换上新钩子**（11-30 实证）：README 说「hook 配置在会话启动时快照，运行中的会话不热加载」。
 实测用户在 GUI 更新插件后**回到原会话发一条消息**，会话走的是 resume —— 日志里有一整套 `bootstrap.app.startup.*`
 （含 `plugins.completed`）和 `session.resumed`，进程轮询抓到 PostToolUse 钩子的命令行已经指向新版本的安装目录。
 开场注入也一样：这几个插件的 SessionStart 钩子 matcher 都含 `resume`，恢复时会重新注入（12:06Z 实证：
@@ -70,31 +78,31 @@ metadata:
 别凭「这是恢复的会话」就断定钩子还是旧的 —— 拿证据（进程轮询，见 ④）。重启 ZCode 之后回到原会话是同一条路
 （11-30 实证：重启后日志里又是一整套 `bootstrap.app.startup.*`，开场注入重新出现）。重启瞬间常有一串 `mcp.*` 的 warn
 （`mcp.startup.failed: Session runtime closed`、官方 MCP 的请求被 abort），是换运行时的瞬态 —— 先看同一窗口里
-有没有 `mcp.server.connected` 再下结论。
+有没有 `mcp.server.connected` 再下结论（B 面会替你看）。
 
-## ③ 直调
+## C / D 面背后的事
 
-- **fail-open（六个入口）**：对照组证明夹具走到了目标代码；故障组用 `--import` 预载补丁在目标路径上抛错，
-  并断言标记文件存在。`tests/hook-fail-open.test.mjs` 跑的是仓库源，安装态用同一套写法换成激活路径。
-  故障组同时断言遥测行是 `fail_open`、带错误摘要 —— 兜底之后进程 exit 0，ZCode 日志里没有它的条目，这一行是唯一痕迹。
-  遥测目录是从 home 推出来的常量：把钩子进程的 `HOME` / `USERPROFILE` 指到临时目录来接住它，
-  并把 `PLUGIN_TELEMETRY` 显式打开（体检和 CI 会带着 `=off` 起测试）。
-- **带一条区分性用例**：挑一个「新版本才有」的行为，同一份夹具让安装态和仓库源各跑一次入口，两者应当同宽。
-  B 红的时候回归套件跑的仓库源不等于安装态，仓库源全绿替安装态作不了证。
-  再 bump 后的复测在原会话里做就行：把脚本里写死的版本常量改成新版本号重跑，上一轮红的那几条应当转绿。
-- **README 示例规则（Write + `\.env$` + ask）是一条区分性用例**：带 `content` 的写入，pg 1.1.13 及以前的安装态
-  不命中（各字段拼成一整段，`$` 只锚在最后），1.1.14 起命中（逐字段匹配）。装的是哪一版，这一条就替你说；
-  要验的只是 `ask` 本身、不想牵扯版本时，用不带 `$` 的模式。
-- **impeccable 两条分支**：钩子进程继承的是桌面应用的持久 PATH（注册表 User + Machine），不是 Git Bash 的。
-  持久 PATH 上没有 `sh` 时第一项启动尝试 ENOENT，走 `cmd.exe` 回退。直调时把子进程的 `Path` 换成持久 PATH
-  的字面值，先断言 `spawn('sh')` 是 ENOENT，再跑钩子。字面值用 PowerShell 取：
-  `[Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')`
-  （.NET 自动展开 `%VAR%`）；前提的断言就是包装器自己做的那一步 ——
-  `spawnSync('sh', ['-c','exit 0'], { env })` 的 `error.code === 'ENOENT'`。
-- **持久 PATH 上有没有 `sh`**：PowerShell 逐目录 `Test-Path`。参数是 `-ErrorAction`，别拼成 `-ErrorActionAction`
+- **C 面怎么跑在安装态上**：仓库里「按路径取入口、再 spawn」的测试，入口路径都经 `tests/support/plugin-file.mjs` 的
+  `pluginFile(import.meta.url, …)` 取；带着 `ACCEPT_INSTALLED=1` 它就把路径改指激活清单里该插件的 `installPath`。
+  所以夹具只有一个真源，新写这类测试时照这个写法取入口，C 面靠这个调用形式发现它们（注释和用例标题里别照抄这串字面量）。
+  直接 import 的纯函数仍取仓库源，由 B 面的逐字节比对担保。
+- **fail-open（六个入口）**：`tests/hook-fail-open.test.mjs` —— 对照组证明夹具走到了目标代码；故障组用 `--import`
+  预载补丁在目标路径上抛错，并断言标记文件存在。故障组同时断言遥测行是 `fail_open`、带错误摘要 —— 兜底之后进程
+  exit 0，ZCode 日志里没有它的条目，这一行是唯一痕迹。遥测目录是从 home 推出来的常量：测试把钩子进程的
+  `HOME` / `USERPROFILE` 指到临时目录来接住它，并把 `PLUGIN_TELEMETRY` 显式打开（体检和 CI 会带着 `=off` 起测试）。
+- **留基线、看转绿**：再 bump 之前先跑一次 C 面，记下哪几条红；更新后再跑，那几条应当转绿、其余不动。
+- **现成的区分性用例**：README 示例规则（Write + `\.env$` + ask）带 `content` 的写入 —— pg 1.1.13 及以前的安装态不命中
+  （各字段拼成一整段，`$` 只锚在最后），1.1.14 起命中。它在 `tests/guard-per-field.test.mjs` 里，C 面自动覆盖。
+- **impeccable 两条分支**（D 面）：钩子进程继承的是桌面应用的持久 PATH（注册表 User + Machine），不是 Git Bash 的。
+  持久 PATH 上没有 `sh` 时第一项启动尝试 ENOENT，走 `cmd.exe` 回退。D 面对两份 PATH 各跑一次，先看
+  `spawn('sh', ['-c','exit 0'])` 起不起得来（包装器自己就是这一步），再让真引擎扫一份带渐变文字的 CSS。
+  持久 PATH 的字面值用 PowerShell 取：`[Environment]::GetEnvironmentVariable('Path','Machine') + ';' +
+  [Environment]::GetEnvironmentVariable('Path','User')`（.NET 自动展开 `%VAR%`）。
+- **持久 PATH 上有没有 `sh`**：要逐目录查时参数是 `-ErrorAction`，别拼成 `-ErrorActionAction`
   ——拼错时每个目录都报错，而汇总仍打印「none」，看起来像通过。
-- **内联脚本别走 heredoc**：正文里带源码文件名会被 Mimosa 连坐（见 `mimosa-guarded-edits`）。脚本用 Write 落到
-  仓库外的临时目录再运行。
+- **给验收工具自己做反向检验**：`--manifest <假清单>` 指向一份把某插件改指到坏拷贝上的清单，该红的面要红、
+  别的面不受牵连。假的安装态要用**完整的插件目录**（遥测里的插件名取自它），依赖 HOME 的东西（日志、引擎缓存）别动。
+- **临时的内联脚本别走 heredoc**：正文里带源码文件名会被 Mimosa 连坐（见 `mimosa-guarded-edits`）。能用常驻脚本就别再写一次性的。
 - **夹具的期望值别靠数**：断言「声明数 = 列出数 = 夹具行数」，行数由夹具数组给出。
 - **喂 stdin 的 payload 必须是合法 JSON**：非法 JSON 会被入口当成空 payload、静默放行——症状是空输出 + exit 0，
   和「没配规则」「仓库不合格」无法区分。经 Bash 工具传命令时反斜杠要多转一层（`D:\x` 要写成 `D:\\\\x`）；
@@ -144,15 +152,18 @@ finding 是有意的夹具：不修、不写 ignore；探针子目录测完删�
 
 **效果只在别的仓才看得到时**（如 pg 对 OpenScriptWriter 的开场体量块）：在那个仓的会话里（新建或恢复都行）让 agent
 原样贴出注入里的那一行。本会话想代查：`ReadSession` 的 messages 里**没有**钩子的附加上下文，只有用户与助手的话 ——
-要让那边的 agent 把行贴出来，再读它的回答，并与安装态钩子对那个仓的直调输出**逐字比对**（含字节数）——
-自报的内容有了独立对照才算证据（11-30：OpenScriptWriter，两边都是「HANDOFF 249 行/117 KB · AGENTS 15 KB」）。
+要让那边的 agent 把行贴出来，再读它的回答，并与 `node scripts/accept-plugin-update.mjs --workspace <那个仓>` 打出的
+那一行**逐字比对**（含字节数）—— 自报的内容有了独立对照才算证据（11-30：两边都是「HANDOFF 249 行/117 KB · AGENTS 15 KB」）。
 未经用户同意，不要替他在别的项目里新建会话。
 
 ## 真实会话里验不到的
 
-- **Stop 钩子**（skill-forge 的沉淀提醒）：会话结束时才触发，形态取决于收尾消息，回合内观测不到。
+- **Stop 钩子**（skill-forge 的沉淀提醒）：会话结束时才触发，形态取决于收尾消息，回合内观测不到。不过它的输出会作为
+  **下一轮开头的附加上下文**出现 —— 收尾消息像是「走通了非显然的流程」时，下一轮能看到它那段沉淀判断
+  （11-30 实证一次，安装态 1.1.9）。
 - **compact 重注入**（skill-forge 的规则补刀）：要等上下文压缩。
 - **`context[]` 注入**：要带着规则文件开新会话。
-- **`ask`**：会弹权限确认，打断用户。
+- **`ask`**：会弹权限确认，打断用户。要验的只是「规则在真实回路里命不命中」，就用同形态的 deny 规则代替 ——
+  判定是同一段逻辑，只是输出不同（11-30：`Write` + `\.zq9probe$` 的 deny 规则，带内容的写入被拒，删规则后放行）。
 
 这几样只有直调覆盖，汇报时如实标注，不要记成「已验证」。
