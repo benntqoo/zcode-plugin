@@ -555,17 +555,36 @@ def _handoff_path(documents):
     return None
 
 
-def _merge_documents(cfg: dict) -> dict:
+def _merge_documents(cfg: dict) -> tuple[dict, list]:
     """仓库写的 documents 是完整清单（没写的 id 不检查）；清单里带 id 的条目与默认里同 id 的条目做
-    字段合并：默认为底、仓库覆盖。返回新的 dict，不改入参。
+    字段合并：默认为底、仓库覆盖。返回 (新的 dict, warnings)，不改入参。
 
     为什么合并（2026-11-30）：此前是整列表替换。仓库只写 [{"id": "handoff", "path": "docs/HANDOFF.md"}]
     挪一下交接文档的位置，maxLines / maxBytes / required 就全丢了 —— 体量检查与「缺席 = 红」被静默关掉，
     闸 exit 0 而什么都没检。与钩子 entrypoints.mjs 的 mergeDocuments 同语义。
+
+    空数组 / 不是数组 = 没写这个键（2026-11-30 定）：按默认清单查，另记一条 warning —— 与钩子的
+    loadBudgetConfig 同语义。此前闸照字面理解，清单空就什么都不查、然后报绿，钩子却按默认清单注入：
+    同一份配置两种意思（evidence E21）。一个空清单关不掉检查；要少查一份，把它从清单里删掉。
+    cfg 里压根没有 documents 键时同样用默认清单，但不提示 —— run() 的调用方可以只传部分配置。
     """
     docs = cfg.get("documents")
+    fallback = [dict(d) for d in DEFAULTS["documents"]]
+    if docs is None:
+        return {**cfg, "documents": fallback}, []
     if not isinstance(docs, list):
-        return cfg
+        return {**cfg, "documents": fallback}, [{
+            "code": "documents.not_list",
+            "object": "documents",
+            "message": "doc-budget.json 的 documents 不是数组，按没写处理：检查的是默认清单",
+        }]
+    if not docs:
+        return {**cfg, "documents": fallback}, [{
+            "code": "documents.empty",
+            "object": "documents",
+            "message": "doc-budget.json 的 documents 是空数组，按没写处理：检查的是默认清单"
+                       "（空清单关不掉检查；要少查一份，把它从清单里删掉）",
+        }]
     defaults = {
         d["id"]: d
         for d in DEFAULTS.get("documents", [])
@@ -578,7 +597,7 @@ def _merge_documents(cfg: dict) -> dict:
             merged.append({**base, **entry} if base is not None else dict(entry))
         else:
             merged.append(entry)
-    return {**cfg, "documents": merged}
+    return {**cfg, "documents": merged}, []
 
 
 def _resolve_derived_paths(cfg: dict) -> dict:
@@ -600,9 +619,10 @@ def _resolve_derived_paths(cfg: dict) -> dict:
 
 
 def run(root: str, cfg: dict) -> dict:
-    V, W = [], []
     rep: dict = {"root": root}
-    cfg = _resolve_derived_paths(_merge_documents(cfg or {}))
+    cfg, W = _merge_documents(cfg or {})
+    V = []
+    cfg = _resolve_derived_paths(cfg)
     for fn, key in (
         (check_documents, "documents"),
         (check_ledger, "ledger"),

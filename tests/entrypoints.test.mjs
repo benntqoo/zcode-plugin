@@ -700,3 +700,59 @@ test("跨侧：显式 from 一行都没命中，闸的账本区为空；只有 f
   assert.ok(dflt.json.report.ledger.region.lines > 0, "from 缺省：首个二级标题到文件尾，行为不变");
   assert.deepEqual(dflt.json.warnings, []);
 });
+
+// ---- documents 写成空数组 = 没写这个键（2026-11-30）----
+// 钩子一直这么处理（loadBudgetConfig）；闸此前照字面理解 —— 清单空就什么都不查，然后报绿。
+// 同一份配置两种意思，记在 doc-protocol 的 evidence E21。夹具放一份超限的 AGENTS.md 当阳性对照：
+// 空数组若真能关掉检查，闸就报绿 —— 那正是要修的假绿。
+const EMPTY_DOCUMENTS = JSON.stringify({
+  documents: [],
+  addenda: { enabled: false },
+  segmentHeader: { enabled: false },
+  archive: { enabled: false },
+});
+const DEFAULT_LAYOUT = {
+  // 默认位置的交接文档：首个二级标题到首个日期段标题之间是一张合格的账本表
+  ".agents/HANDOFF.md": [
+    "# HANDOFF",
+    "",
+    "## 待办账本",
+    "",
+    "| 状态 | 事项 | 来源段 | 备注 |",
+    "|---|---|---|---|",
+    "| 🔴 待办 | 一件事 | 一 | — |",
+    "",
+    "## 2026-11-30(第1段)起",
+    "",
+    "正文。",
+    "",
+  ].join("\n"),
+  // 62000 字节，超过默认的 61440
+  "AGENTS.md": `# AGENTS\n\n${"x".repeat(62000)}\n`,
+};
+
+test("钩子：documents 写成空数组 = 没写 —— 按默认清单注入，超限的那份照常带标记", () => {
+  const root = tmpRepo({ ...DEFAULT_LAYOUT, "doc-budget.json": EMPTY_DOCUMENTS });
+  try {
+    assert.deepEqual(loadBudgetConfig(root).documents.map((d) => d.id), ["handoff", "instructions"]);
+    const block = budgetBlock(root);
+    assert.match(block, /handoff \d+ 行\/\d+ B/i, block);
+    assert.match(block, /AGENTS .+\(超\)/, block);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("跨侧：闸对空数组也按默认清单查（超限照常报红），并留一条 warning（本机装了 doc-protocol 才跑）", { skip: !PY || !existsSync(PY_SCRIPT) }, () => {
+  const root = tmpRepo({ ...DEFAULT_LAYOUT, "doc-budget.json": EMPTY_DOCUMENTS });
+  try {
+    const r = spawnSync(PY, ["-I", "-X", "utf8", PY_SCRIPT, "--root", root], { encoding: "utf-8", env: { ...process.env, PYTHONUTF8: "1" } });
+    const json = JSON.parse(r.stdout);
+    assert.deepEqual(Object.keys(json.report.documents), ["handoff", "instructions"], "查的应是默认清单");
+    assert.equal(r.status, 1, `超限的 AGENTS.md 应让闸报红（修前是 0 —— 什么都没查的假绿）\n${r.stderr}`);
+    assert.deepEqual(json.violations.map((v) => v.code), ["instructions.bytes"]);
+    assert.deepEqual(json.warnings.map((w) => w.code), ["documents.empty"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
