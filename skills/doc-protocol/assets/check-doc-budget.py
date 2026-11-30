@@ -36,6 +36,10 @@ root 下也没有该文件时才用 `DEFAULTS`。
   `disabled: true`、摘要打 `[已关闭]`，不发任何 violation / warning。给该节确实不适用的仓库用
   （如叙事型交接文档的补记 / 段头检查）。**不要靠「让 path 指向不存在的文件」来跳过**：
   那种跳过与「文件丢了」无法区分。`ledger` 是核心不变量，不可关闭。
+- **派生节跟随交接文档**：`ledger` / `addenda` / `segmentHeader` 三节的检查对象就是交接文档本身，path 缺省
+  为 `None`（= 跟随 `documents` 里 `id: handoff` 的那条），显式写字符串才另指文件。所以把交接文档挪到别处时
+  只需覆盖 `documents[].path` 一处 —— 此前三节各有一份写死的默认路径，仓库只改 `documents` 时它们不跟过去，
+  路径上没有文件就三项「未检」而闸报绿（2026-11-29 实证）。
 - **未检必须可见**：账本 / 补记 / 段头 / 归档四节里，路径上的文件不存在时**既不算通过也不报错**，
   只在 JSON 里记 `exists: false`；所以人读摘要会打一行 `[未检] <节>: <路径> 不存在`。
   看到这一行先去查配置里的路径（2026-11-29 实证：默认路径漏改三处，两项检查停摆两天无人察觉）。
@@ -85,11 +89,13 @@ DEFAULTS: dict = {
         },
     ],
     # 活账本：交接待办表
-    # ⚠️ 交接文档路径在 documents / ledger / addenda / segmentHeader **四处同值**（同一个事实）。
-    #    改它必须四处同改 —— 2026-11-28 批量替换只命中了 documents 一处（匹配串带了它的缩进），
-    #    其余三处仍指向旧文件，路径上没有文件 ⇒ 账本 / 补记 / 段头三检静默停摆而闸报绿。
+    # path 为 None = **跟随交接文档**（documents 里 id 为 handoff 的那条），由 _resolve_derived_paths 在
+    # run() 开头解析 —— 交接文档的路径全文件只在 documents 里写一次。此前三节各写死一份同值路径：
+    # 2026-11-28 批量替换只命中 documents 一处（匹配串带了它的缩进），其余三处仍指向旧文件，三检静默停摆
+    # 而闸报绿；补齐后仍留一个口子 —— 仓库只覆盖 documents[].path 时三节不跟过去，同样三项「未检」
+    # 而 exit 0（2026-11-29 实证）。显式写字符串才另指文件。
     "ledger": {
-        "path": ".agents/HANDOFF.md",
+        "path": None,                    # None = 跟随交接文档
         "from": None,                    # regex；None = 文件第一个 '^## ' 标题
         "to": r"^##\s+\d{4}-\d{2}-\d{2}",  # 第一个日期段标题（含）之前
         "maxBytes": 15360,               # 15 KB（hard）
@@ -100,7 +106,7 @@ DEFAULTS: dict = {
     },
     # 段内补记：**只从段头**取（`## YYYY-MM-DD(第N段补记M)…`），按「第N段」归组
     "addenda": {
-        "path": ".agents/HANDOFF.md",
+        "path": None,                    # None = 跟随交接文档
         "maxPerSegment": 3,              # hard
         "datePattern": r"^##\s+\d{4}-\d{2}-\d{2}",
         "basePattern": r"第[\d一二三四五六七八九十百千零]+段",
@@ -116,7 +122,7 @@ DEFAULTS: dict = {
     "segmentHeader": {
         "match": r"^##\s+\d{4}-\d{2}-\d{2}",
         "expected": r"^##\s+\d{4}-\d{2}-\d{2}\(第[\d一二三四五六七八九十百千零]+段",
-        "path": ".agents/HANDOFF.md",
+        "path": None,                    # None = 跟随交接文档
     },
 }
 
@@ -466,10 +472,47 @@ def check_segments(root: str, spec) -> tuple[list, list, dict]:
 # ledger 是核心不变量，**不可关闭**；不采用账本表的仓库用 from / to 圈定空区间来表达。
 _DISABLEABLE = frozenset({"addenda", "segmentHeader", "archive"})
 
+# 派生三节：检查对象就是交接文档本身（账本表 / 段头 / 补记都写在它里面），path 缺省 None = 跟随交接文档。
+# 钩子侧的同名逻辑在 entrypoints.mjs 的 loadBudgetConfig / resolveDerivedPaths，两侧必须同语义。
+_DERIVED_PATH_SECTIONS = ("ledger", "addenda", "segmentHeader")
+
+
+def _is_path(value) -> bool:
+    """非空字符串才算指定了路径；None / 空串 / 其它类型都按「未指定」处理。"""
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _handoff_path(documents):
+    """交接文档的路径：documents 里 id 为 handoff 的那条。条目缺失或路径非法 → None。"""
+    for doc in documents or []:
+        if isinstance(doc, dict) and doc.get("id") == "handoff":
+            p = doc.get("path")
+            return p if _is_path(p) else None
+    return None
+
+
+def _resolve_derived_paths(cfg: dict) -> dict:
+    """派生三节里未显式指定 path 的，改成交接文档的路径。
+
+    为什么用 None 作哨兵、而不是在 DEFAULTS 里写死路径再「合并后比较」：合并后的配置分不清
+    「默认值」和「用户显式写的同一个值」，而这两者在该不该跟随上是相反的。None 只可能来自缺省，
+    字符串只可能来自用户。连交接文档条目都没有时退回通用默认位置 —— 与「仓库没配置」时行为一致，
+    路径上没有文件照常记 exists: false。
+    返回新的 dict，不改入参（没有配置文件时 main() 传进来的就是 DEFAULTS 本身）。
+    """
+    handoff = _handoff_path(cfg.get("documents")) or _handoff_path(DEFAULTS.get("documents"))
+    out = dict(cfg)
+    for key in _DERIVED_PATH_SECTIONS:
+        sec = out.get(key)
+        if isinstance(sec, dict) and not _is_path(sec.get("path")):
+            out[key] = {**sec, "path": handoff}
+    return out
+
 
 def run(root: str, cfg: dict) -> dict:
     V, W = [], []
     rep: dict = {"root": root}
+    cfg = _resolve_derived_paths(cfg or {})
     for fn, key in (
         (check_documents, "documents"),
         (check_ledger, "ledger"),

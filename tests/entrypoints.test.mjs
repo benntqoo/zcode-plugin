@@ -185,7 +185,14 @@ test("loadEntrypoints：没写 → 内置约定；写 [] → 明确关掉；坏�
 test("loadBudgetConfig：JSON 坏 → 默认；部分配置合并不丢默认字段", () => {
   const root = tmpRepo({ "doc-budget.json": "{broken json" });
   try {
-    assert.deepEqual(loadBudgetConfig(root), BUDGET_DEFAULTS);
+    // 默认值里的 ledger.path 是 null（= 跟随交接文档），返回的必须是**解析后**的有效路径
+    const dflt = loadBudgetConfig(root);
+    assert.equal(dflt.ledger.path, BUDGET_DEFAULTS.documents[0].path, "没配置时账本载体 = 默认的交接文档位置");
+    assert.deepEqual(dflt, {
+      ...BUDGET_DEFAULTS,
+      ledger: { ...BUDGET_DEFAULTS.ledger, path: BUDGET_DEFAULTS.documents[0].path },
+    });
+    assert.equal(BUDGET_DEFAULTS.ledger.path, null, "解析不能改到 BUDGET_DEFAULTS 本身");
     writeFileSync(join(root, "doc-budget.json"), JSON.stringify({ ledger: { maxBytes: 999 } }));
     const cfg = loadBudgetConfig(root);
     assert.equal(cfg.ledger.maxBytes, 999);
@@ -316,6 +323,90 @@ test("端到端：ledger.from 写成正则且 to 为空 → 挂在 ### 下的账
     assert.match(blocks, /待办 2 项/);
     assert.match(blocks, /子分组甲的活行/);
     assert.match(blocks, /子分组乙的活行/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ---- 派生节跟随交接文档（2026-11-30）----
+// 交接文档挪到别处时，仓库只需覆盖 documents 里 handoff 的 path；ledger / addenda / segmentHeader
+// 没显式给 path 的就跟着走（钩子侧只消费 ledger）。与 check-doc-budget.py 的 `_resolve_derived_paths` 同语义。
+// 此前三节的默认 path 各写死一份：仓库只改 documents 时它们不跟过去，Python 三项「未检」而 exit 0，
+// 钩子的零配置注入也不生效。
+
+const MOVED = "docs/HANDOFF.md";
+// 覆盖 documents 是整列表替换：照真实写法保留默认阈值、只改路径（只写 id/path 会把阈值一起丢掉）
+const MOVED_DOC = { ...BUDGET_DEFAULTS.documents[0], path: MOVED, required: true };
+const MOVED_BUDGET = (extra = {}) => JSON.stringify({ documents: [MOVED_DOC], ...extra });
+
+test("loadBudgetConfig：只声明 documents 的 handoff 路径 → ledger.path 跟过去（缺省 / null / 空串都算没指定）", () => {
+  const cases = [
+    ["只有 documents", MOVED_BUDGET(), BUDGET_DEFAULTS.ledger.maxBytes],
+    ["ledger 只给了阈值", MOVED_BUDGET({ ledger: { maxBytes: 999 } }), 999],
+    ["ledger.path 写成 null", MOVED_BUDGET({ ledger: { path: null } }), BUDGET_DEFAULTS.ledger.maxBytes],
+    ["ledger.path 写成空白", MOVED_BUDGET({ ledger: { path: "  " } }), BUDGET_DEFAULTS.ledger.maxBytes],
+  ];
+  for (const [name, cfg, maxBytes] of cases) {
+    const root = tmpRepo({ "doc-budget.json": cfg });
+    try {
+      const c = loadBudgetConfig(root);
+      assert.equal(c.ledger.path, MOVED, name);
+      assert.equal(c.ledger.maxBytes, maxBytes, `${name}：其余字段照常合并`);
+      assert.equal(c.ledger.maxLines, BUDGET_DEFAULTS.ledger.maxLines, name);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+});
+
+test("loadBudgetConfig：显式写的 ledger.path 不被跟随逻辑覆盖 —— 哪怕写的正是默认值", () => {
+  // 交接文档在 docs/ 下，账本却被人明确指回默认位置：这时必须听人的。
+  // 这也是默认值必须用 null 作哨兵、不能写死路径的原因 —— 合并后分不清「默认」和「显式写的同一个值」。
+  const root = tmpRepo({ "doc-budget.json": MOVED_BUDGET({ ledger: { path: ".agents/HANDOFF.md" } }) });
+  try {
+    assert.equal(loadBudgetConfig(root).ledger.path, ".agents/HANDOFF.md");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("loadBudgetConfig：documents 里没有 handoff 条目 → 派生节退回默认的交接文档位置", () => {
+  const root = tmpRepo({ "doc-budget.json": JSON.stringify({ documents: [{ id: "notes", path: MOVED }] }) });
+  try {
+    assert.equal(loadBudgetConfig(root).ledger.path, BUDGET_DEFAULTS.documents[0].path);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("端到端：交接文档挪到 docs/ 且只声明 documents → 零配置注入生效，账本块与体量块都指向新位置", () => {
+  const root = tmpRepo({ [MOVED]: LEDGER, "doc-budget.json": MOVED_BUDGET() });
+  try {
+    const blocks = buildEntrypointBlocks(root, loadEntrypoints(root).specs).join("\n");
+    assert.match(blocks, /待办 2 项/);
+    assert.match(blocks, /待办账本（docs\/HANDOFF\.md:\d+-\d+ 行）/);
+    assert.match(blocks, /HANDOFF \d+ 行\/\d+ (B|KB)/, "体量块仍报交接文档");
+    assert.match(blocks, /活账本 .+\(2 死行\)/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("跨侧：同一夹具下 Python 三检都落在交接文档上，死行数与钩子一致（此前三项「未检」而 exit 0）", { skip: !PY || !existsSync(PY_SCRIPT) }, () => {
+  const root = tmpRepo({ [MOVED]: LEDGER, "doc-budget.json": MOVED_BUDGET() });
+  try {
+    const r = spawnSync(PY, ["-I", "-X", "utf8", PY_SCRIPT, "--root", root], {
+      encoding: "utf-8",
+      env: { ...process.env, PYTHONUTF8: "1" },
+    });
+    assert.equal(r.status, 1, r.stderr ?? ""); // 夹具含死行 → 闸必须红；此前是「三项未检 + exit 0」的假绿
+    const { report, violations } = JSON.parse(r.stdout);
+    assert.equal(report.ledger.exists, true, "账本检查应落在交接文档上");
+    assert.equal(report.ledger.path, MOVED);
+    assert.notEqual(report.addenda.exists, false, "补记节应跟随交接文档");
+    assert.notEqual(report.segmentHeader.exists, false, "段头节应跟随交接文档");
+    assert.equal(report.ledger.completedRows, 2, "与钩子侧「2 死行」合流");
+    assert.ok(violations.some((x) => x.code === "ledger.completed_rows"));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

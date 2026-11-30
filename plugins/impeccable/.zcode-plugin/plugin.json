@@ -1,6 +1,6 @@
 {
   "name": "impeccable",
-  "version": "4.12.1",
+  "version": "4.12.2",
   "description": "Design fluency for frontend work, vendored from upstream impeccable for ZCode: the impeccable skill (24 design verbs), a /impeccable command router, and a PostToolUse design hook that scans edited UI files.",
   "author": {
     "name": "Jrtou"

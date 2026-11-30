@@ -7,6 +7,8 @@
 // （documents / ledger / addenda / segmentHeader）。改名时批量替换只命中了缩进最深的
 // documents 一处，其余三处仍指向旧文件；路径上没有文件时三项检查**静默跳过而闸报绿**，
 // 钩子侧（JS）却已是新路径 —— 两侧默认值不一致了两天无人察觉。
+// 2026-11-30 起改成「只写一处 + 哨兵」：交接文档路径只在 documents 的 handoff 条目里，三节 path 默认
+// None / null（= 跟随交接文档）—— 仓库只覆盖 documents[].path 时三节才会跟过去（此前三项「未检」而闸报绿）。
 // SKILL_PARITY_PY 可指向另一份脚本 —— 用于变异检验（对带 bug 的旧版本跑，本测试必须红）。
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -53,17 +55,25 @@ const num = (text, key) => {
 const block = defaultsBlock();
 const jsDoc = (id) => BUDGET_DEFAULTS.documents.find((d) => d.id === id);
 
-test("交接文档路径：python 四处同值，且等于钩子默认（漏改任意一处即红）", () => {
+test("交接文档路径只写一处：python 里是 documents 的 handoff 条目，三节 path 默认 None（= 跟随）", () => {
   const paths = [...block.matchAll(/"path":\s*"([^"]+)"/g)].map((m) => m[1]);
   const handoffPaths = paths.filter((p) => p !== "AGENTS.md");
-  assert.equal(handoffPaths.length, 4, `交接文档路径应出现 4 处（documents/ledger/addenda/segmentHeader），实得 ${handoffPaths.length}`);
-  for (const p of handoffPaths) assert.equal(p, BUDGET_DEFAULTS.ledger.path);
-  assert.equal(BUDGET_DEFAULTS.ledger.path, jsDoc("handoff").path, "钩子自身：账本载体 = 交接文档");
+  assert.equal(
+    handoffPaths.length,
+    1,
+    `交接文档路径应只出现 1 处（documents 的 handoff 条目），实得 ${handoffPaths.length} —— 多出来的每一处都是「同一事实多处落笔」的入口`,
+  );
+  // 三节必须保持 None：谁把它「补全」成字符串，就重新引入 2026-11-28 的漏改口子（evidence E16）
+  for (const marker of ['"ledger": {', '"addenda": {', '"segmentHeader": {']) {
+    assert.match(section(block, marker), /"path":\s*None\b/, `${marker} 的 path 默认应为 None（= 跟随交接文档）`);
+  }
+  assert.equal(handoffPaths[0], jsDoc("handoff").path, "两侧的交接文档默认位置相同");
+  assert.equal(BUDGET_DEFAULTS.ledger.path, null, "钩子默认同义：null = 跟随交接文档（python 的 None）");
 });
 
 test("归档目录默认与交接文档同在 agent 文档面下", () => {
   const dir = str(block, "dir");
-  assert.equal(posix.dirname(dir), posix.dirname(BUDGET_DEFAULTS.ledger.path));
+  assert.equal(posix.dirname(dir), posix.dirname(jsDoc("handoff").path));
 });
 
 test("交接文档阈值：行数 / 字节", () => {

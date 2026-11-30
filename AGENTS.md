@@ -28,10 +28,12 @@ ZCode 本地插件市场仓库：`plugins/` 下每个子目录是一个可安装
   （两侧都判「剥掉行内反引号后整行含 `~~`」）。改一侧必同轮改另一侧——两侧结论相反时，
   开场注入会报「0 死行」而体量闸报违规。
 - **`BUDGET_DEFAULTS`**：`entrypoints.mjs` 里的默认值与 python 脚本的 `DEFAULTS` 逐字段相等
-  （路径、字节、行数、区间正则）。同一份预算两处消费；`tests/skill-parity.test.mjs` 逐字段比对。
-  交接文档路径在 python 默认值里写了**四处**（documents / ledger / addenda / segmentHeader），
-  批量替换时别带着某一处的缩进当匹配串——2026-11-28 因此只改了一处，另三处指向不存在的文件，
-  三项检查静默停摆而闸报绿。闸摘要里的 `[未检]` 就是这种状态的信号。
+  （字节、行数、区间正则，以及派生节 path 的哨兵：JS `null` ↔ python `None`）。同一份预算两处消费；
+  `tests/skill-parity.test.mjs` 逐字段比对。**交接文档的路径只在 `documents` 的 handoff 条目写一处**，
+  `ledger` / `addenda` / `segmentHeader` 三节的 `path` 默认是哨兵（= 跟随交接文档），别「补全」成字符串——
+  合并后的配置分不清默认值和用户显式写的同一个值。2026-11-28 四处同值时批量替换只改了一处，三检静默停摆
+  而闸报绿；11-30 之前三节写死路径，仓库只改 `documents[].path` 时三节不跟过去，同样三项「未检」而 exit 0。
+  闸摘要里的 `[未检]` 就是路径没对上的信号。
 - **技能分发源与安装态逐字节一致**：`skills/doc-protocol/` ↔ `~/.agents/skills/doc-protocol/`。
   改协议或脚本时两侧同轮同步（体检 F 面比对）。只改一侧，下次照 README 重装就把协议退回旧版。
   安全钩子不许用 `cp` 覆盖 `.py`：在另一侧用 Edit 重放同样的修改，再 `diff` 兜底。

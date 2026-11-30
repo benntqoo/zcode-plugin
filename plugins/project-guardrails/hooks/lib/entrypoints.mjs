@@ -15,9 +15,10 @@
 // （值须与脚本 DEFAULTS 相等，由测试 A14 断言，防两处漂移）。
 //
 // **零配置开箱即用**（v1.1.1）：仓库**不写** `entrypoints[]` 时，回退到内置约定集
-// （`defaultSpecs`）—— 只要仓库里有账本载体文件（默认 `.agents/HANDOFF.md`，2026-11-28 起；
-// 老仓库用 `doc-budget.json` 的 `ledger.path` 声明自己的位置），开场就自动注入
-// 「待办账本索引 + 体量摘要」。要改或要关，才需要写配置：
+// （`defaultSpecs`）—— 只要仓库里有账本载体文件（默认 `.agents/HANDOFF.md`，2026-11-28 起），
+// 开场就自动注入「待办账本索引 + 体量摘要」。载体的位置跟随交接文档：`doc-budget.json` 里 `documents`
+// 的 handoff 条目挪到哪，它就跟到哪（v1.1.10；`ledger.path` 显式写了才另指，见 resolveDerivedPaths）。
+// 要改或要关，才需要写配置：
 //   - 显式写 `entrypoints: [...]` → 完全听配置；
 //   - 显式写 `entrypoints: []`    → 明确关掉（「没写」≠「写空」）。
 //
@@ -38,7 +39,10 @@ export const BUDGET_DEFAULTS = {
     { id: "instructions", path: "AGENTS.md", maxBytes: 61440, maxInstructions: 150 },
   ],
   ledger: {
-    path: ".agents/HANDOFF.md",
+    // null = 跟随交接文档（documents 里 id 为 handoff 的那条），由 resolveDerivedPaths 在 loadBudgetConfig
+    // 末尾解析 —— 与 check-doc-budget.py 的 `_resolve_derived_paths` 同语义（python 侧同值写作 None）。
+    // 显式写字符串才另指文件：交接文档的路径全文件只在 documents 里写一次。
+    path: null,
     // 与 python DEFAULTS 同值：from=null 表示「从第一个二级标题起」，
     // to 是**正则**（第一个日期段标题之前止）。
     // 2026-11-28 统一约定：交接文档集中 .agents/HANDOFF.md（可入库、跨 agent），与 python 同步改。
@@ -128,27 +132,61 @@ const fmtSize = (bytes) => (bytes < 1024 ? `${bytes} B` : `${Math.round(bytes / 
 // 配置读取
 // ---------------------------------------------------------------------------
 
+// 派生节：检查对象就是交接文档本身（账本表 / 段头 / 补记都写在它里面），path 缺省 null = 跟随交接文档。
+// 与 check-doc-budget.py 的 `_resolve_derived_paths` 同语义；钩子只消费 ledger，三节都写是为了两侧对得上。
+const isPath = (v) => typeof v === "string" && v.trim() !== "";
+
+/** 交接文档的路径：documents 里 id 为 handoff 的那条。条目缺失或路径非法 → null。 */
+function handoffPath(cfg) {
+  for (const doc of Array.isArray(cfg.documents) ? cfg.documents : []) {
+    if (doc && typeof doc === "object" && doc.id === "handoff") return isPath(doc.path) ? doc.path : null;
+  }
+  return null;
+}
+
+/**
+ * 派生三节里未显式指定 path 的，改成交接文档的路径。返回新对象，不改入参。
+ *
+ * 为什么用 null 作哨兵、而不是在 BUDGET_DEFAULTS 里写死路径再「合并后比较」：合并后的配置分不清
+ * 「默认值」和「用户显式写的同一个值」，而这两者在该不该跟随上是相反的。null 只可能来自缺省，
+ * 字符串只可能来自用户。连交接文档条目都没有时退回通用默认位置（与「仓库没配置」时行为一致）。
+ */
+function resolveDerivedPaths(cfg) {
+  const handoff = handoffPath(cfg) ?? handoffPath(BUDGET_DEFAULTS);
+  const out = { ...cfg };
+  for (const key of ["ledger", "addenda", "segmentHeader"]) {
+    const sec = out[key];
+    if (sec && typeof sec === "object" && !Array.isArray(sec) && !isPath(sec.path)) {
+      out[key] = { ...sec, path: handoff };
+    }
+  }
+  return out;
+}
+
 /**
  * 读 <repo>/doc-budget.json（阈值单一真源，与 python 脚本 `--config` 共用）。
  * 缺文件 / JSON 坏 / 形态非法 → 一律退回 BUDGET_DEFAULTS（fail-open）。
+ * 返回的 ledger.path 总是解析后的有效路径：没显式写就跟交接文档（见 resolveDerivedPaths），
+ * 所以调用方不必（也不能）拿 BUDGET_DEFAULTS.ledger.path 当路径用。
  */
 export function loadBudgetConfig(root, rel = "doc-budget.json") {
   const text = readText(resolveInside(root, rel));
-  if (text == null) return BUDGET_DEFAULTS;
 
-  let parsed;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return BUDGET_DEFAULTS;
+  let parsed = {};
+  if (text != null) {
+    try {
+      const v = JSON.parse(text);
+      if (v && typeof v === "object" && !Array.isArray(v)) parsed = v;
+    } catch {
+      parsed = {}; // JSON 坏 → 当没配置
+    }
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return BUDGET_DEFAULTS;
 
   const out = { ...BUDGET_DEFAULTS, ...parsed };
   if (!Array.isArray(out.documents) || out.documents.length === 0) out.documents = BUDGET_DEFAULTS.documents;
-  if (!out.ledger || typeof out.ledger !== "object") out.ledger = BUDGET_DEFAULTS.ledger;
+  if (!out.ledger || typeof out.ledger !== "object" || Array.isArray(out.ledger)) out.ledger = BUDGET_DEFAULTS.ledger;
   else out.ledger = { ...BUDGET_DEFAULTS.ledger, ...out.ledger };
-  return out;
+  return resolveDerivedPaths(out);
 }
 
 /**

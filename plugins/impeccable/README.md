@@ -40,6 +40,29 @@
 > 写进 `docs/CLI-CONTRACT.md` 的说明（2026-11-27 并入 `next`，当时尚未到默认分支）——
 > 也就是上游对 [#1470](https://github.com/pbakaus/impeccable/issues/1470) 的回应。
 
+**压掉一条 finding 时，命令要按 shell 换写。** 钩子消息里给出的 ignore 命令是 **PowerShell 语法**
+（`& '…\impeccable.cmd' hooks ignore-value …`，开头的 `&` 是 PowerShell 的调用操作符）。在别的 shell 里
+照抄是语法错误 —— Git Bash 报 `syntax error near unexpected token '&'`，cmd 报 `此时不应有 &`。
+换写只改「怎么调到启动器」，参数原样：
+
+| 在哪里跑 | 写法 |
+|---|---|
+| PowerShell | 照消息原样：`& '<安装路径>\skills\impeccable\scripts\impeccable.cmd' hooks ignore-value …` |
+| cmd.exe | 去掉开头的 `& `，其余不变 |
+| Git Bash（ZCode 的 Bash 工具） | 同 cmd：去掉开头的 `& `，其余原样 —— 反斜杠路径、引号、`.cmd` 都不用动 |
+
+- 路径就用消息里给出的那个安装路径，不用自己找。
+- 值与 `--reason` 含空格要加引号。`"*"` 在 Git Bash 里**必须**加引号，否则被当通配符展开。
+  PowerShell 里用单引号字符串时，撇号要写两遍（或改用双引号）。
+- finding 行给出 `ignore-value <rule> <value>` 的照那对填；没给出的（如 `gradient-text`）用
+  `ignore-value <rule> "*" --file <路径>` —— 这类规则没有可提取的值，带值传进去引擎会拒绝并提示改用 `--file`。
+- `ignore-file` / `ignore-rule` 压得太宽，要用户明确同意再用；拿不准就留着 finding，在回复里说明理由。
+
+2026-11-30 实测：带值与文件级两种命令，在 cmd、PowerShell、Git Bash（只去掉 `&`，路径原样）下写入的
+`.impeccable/config.json` 除时间戳外逐字段相同，值与理由里的空格、冒号、撇号、括号都不丢。Git Bash 里改正斜杠、
+换无扩展名的 sh 启动器、加 `sh ` 前缀也都能跑，但不是必需。`hooks` 子命令没有 `--help`，完整用法见技能的
+[reference/hooks.md](skills/impeccable/reference/hooks.md)；`hooks status` 可查看当前生效的 ignore。
+
 **先看文件类型，再决定要不要唤醒引擎。** 决策在 [hooks/lib/hook-core.mjs](hooks/lib/hook-core.mjs)：
 引擎只扫标记、样式与组件文件（外加 `.js` / `.ts`），其余扩展名本来就会跳过，而走一遍
 sh → 启动器 → 引擎的链路本机要约 0.17 s。wrapper 用一张否认表（文档、数据、非界面源码、二进制）

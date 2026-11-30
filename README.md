@@ -21,8 +21,8 @@
 |---|---|---|---|
 | [`skill-forge`](plugins/skill-forge/README.md) | 1.1.8 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
 | [`memory-loop`](plugins/memory-loop/README.md) | 1.1.1 | 机制 · 记忆闭环 | agent 收尾时把值得长期保留的事实写入候选收件箱 → 按需蒸馏进 `MEMORY.md` → 会话开始自动注入 |
-| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.9 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
-| [`impeccable`](plugins/impeccable/README.md) | 4.12.1 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
+| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.10 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
+| [`impeccable`](plugins/impeccable/README.md) | 4.12.2 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
 
 #### skill-forge —— 经验自动沉淀
 
@@ -45,7 +45,7 @@
 
 工作区级 hooks 默认「待信任」，项目自带约束门槛高。本插件以**用户级**插件代读项目声明，绕开信任闸：
 
-- **零配置**：项目根（从 cwd 向上最近的含 `.git` / `.zcode` / `.agents` 的目录）里有账本载体——默认 `.agents/HANDOFF.md`，可由 `doc-budget.json` 的 `ledger.path` 改——SessionStart 就自动注入账本索引 + 体量状态
+- **零配置**：项目根（从 cwd 向上最近的含 `.git` / `.zcode` / `.agents` 的目录）里有账本载体——默认 `.agents/HANDOFF.md`，位置跟随 `doc-budget.json` 里交接文档（`documents` 的 handoff 条目）——SessionStart 就自动注入账本索引 + 体量状态
 - **按需配置**：`<repo>/.agents/guardrails.json`（回退 `.zcode/`）声明 `context[]`（开场注入的约定）、`rules[]`（PreToolUse 工具规则，`action` 取 `deny`/`ask`）、`entrypoints[]`（改写或关掉开场索引；写 `[]` 即关）
 
 ```jsonc
@@ -98,7 +98,7 @@ cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # 或 ln -s 软链
 3. **开新会话** —— hook 配置在会话启动时快照，运行中的会话不热加载
 4. **仅 skill-forge 有必做的一步**：把三条铁律追加到 `~/.zcode/AGENTS.md`（可复制全文见 [`plugins/skill-forge/README.md`](plugins/skill-forge/README.md)「安装」第 4 步）。其余三个插件开箱即用——约定注入、工具规则、设计扫描全部由钩子自带，**不要**再往 AGENTS.md 抄一遍（重复写会形成第二个真值源，漂移比缺失更糟）。唯一的可选项是 memory-loop：想让 agent 收尾时更稳定地写事实，可在仓库 `AGENTS.md` 加一行「收尾时用 `/memory-add` 写事实候选」——钩子每个会话也会提示一次，不加照样能用
 
-要求：ZCode 桌面版；钩子进程依赖 **Node**（PATH 上能解析到 `node`）；`impeccable` 的设计钩子在 Windows 先试 `sh`、起不来再退 `cmd.exe`——钩子进程继承的是桌面应用的 PATH，不是 Bash 工具的 Git Bash PATH，本机 `sh` 不在其中、实际跑的是回退（`cmd /c impeccable.cmd`）。
+要求：ZCode 桌面版；钩子进程依赖 **Node ≥ 22.7**（PATH 上能解析到 `node`）—— skill-forge 的两个钩子是 `.js` 文件却用 ESM 语法、目录里没有 `package.json`，要靠 [Node 22.7 起默认开启的模块语法探测](https://nodejs.org/en/blog/release/v22.7.0)才能跑；更低的版本上它们以 exit 1 失败（其余三个插件的钩子是 `.mjs`，不受影响）；`impeccable` 的设计钩子在 Windows 先试 `sh`、起不来再退 `cmd.exe`——钩子进程继承的是桌面应用的 PATH，不是 Bash 工具的 Git Bash PATH，本机 `sh` 不在其中、实际跑的是回退（`cmd /c impeccable.cmd`）。
 
 ## 自检与测试
 

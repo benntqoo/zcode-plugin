@@ -171,8 +171,13 @@ zcode-plugin/                          ← 市场源根目录
 
 只对 `type: "command"` 生效；语义是**后台 fire-and-forget**，不是「延后注入上下文」。
 适合纯副作用钩子（写文件 / 上报）；要注入上下文就必须前台。
-本项目实测：一次前台钩子总开销约 **85 ms**（node 启动占大头）—— `PreToolUse` 上挂全量 matcher
-是要付代价的，钩子第一件事应该是「配置不存在就立刻退出」的快速路径。
+本项目实测（2026-11-30，真实会话一整天八百多次工具调用，宿主侧端到端、含 node 启动）：中位数约 **100 ms**，
+九成在 140 ms 以内，最慢约 270 ms。挂全量 matcher 就要付这个代价，钩子第一件事应该是
+「配置不存在就立刻退出」的快速路径。数字随机器和负载变，复核命令（改日期即可）：
+
+```bash
+node -e 'const l=require("fs").readFileSync(require("os").homedir()+"/.zcode/cli/log/zcode-2026-11-30.jsonl","utf8").split("\n");const a=l.flatMap(x=>{try{const o=JSON.parse(x);return o.event==="hook.run.allowed"&&o.context?.source==="plugin.project-guardrails@zcode-plugin.PreToolUse.1.0"?[o.durationMs]:[]}catch{return[]}}).sort((x,y)=>x-y);console.log(a.length,"runs: median",a[a.length>>1],"ms, p90",a[Math.floor(a.length*.9)],"ms, max",a[a.length-1],"ms")'
+```
 
 #### 钩子进程能拿到的环境变量
 

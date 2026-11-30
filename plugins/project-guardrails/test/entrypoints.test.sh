@@ -253,6 +253,52 @@ MD
   chk "A19 无 --config 时自动发现 doc-budget.json（切到窄段）" "$(pyv3 "o['ledger']['rows']")" "1"
   chk "A19b 窄区死行 0" "$(pyv3 "o['ledger']['completedRows']")" "0"
   rmp "$DP2/doc-budget.json"
+
+  # A20（独立 fixture dp3）：派生三节跟随交接文档 —— 交接文档挪到 docs/HANDOFF.md、doc-budget.json 只声明
+  #     documents 时，Python 三检必须落在它上面（此前三项「未检」而闸报绿），钩子的零配置注入也必须生效。
+  #     $BASE_U 下自 A17 起没有 guardrails.json ⇒ 钩子走内置约定集。
+  DP3="$BASE_U/dp3"; DP3_W="$BASE_W/dp3"
+  rmp "$DP3"
+  mkdir -p "$DP3/.zcode" "$DP3/docs"
+  cat >"$DP3/docs/HANDOFF.md" <<'MD'
+# handoff dp3（交接文档在非默认位置）
+
+## 待办账本
+
+| 状态 | 事项 |
+|---|---|
+| 🔴 待办 | 活行 |
+| ~~🔴 待办~~ | 死行 |
+
+## 2026-11-30(第2段)尾巴 — 结果
+
+正文。
+MD
+  printf '%s' '{"documents":[{"id":"handoff","path":"docs/HANDOFF.md","required":true}]}' >"$DP3/doc-budget.json"
+  PYJ4="$("$PY" "$BUDGET_PY" --root "$DP3_W" --quiet 2>/dev/null)"
+  pyv4() { printf '%s' "$PYJ4" | "$PY" -c "import json,sys;o=json.load(sys.stdin)['report'];print($1)"; }
+  chk "A20 Python：账本检的是交接文档（死行 1，不再「未检」）" "$(pyv4 "o['ledger']['completedRows']")" "1"
+  chk "A20b Python：补记节跟着交接文档走（不再是未检）" "$(pyv4 "o['addenda'].get('exists', 'checked')")" "checked"
+  chk "A20c Python：段头节跟着交接文档走（不再是未检）" "$(pyv4 "o['segmentHeader'].get('exists', 'checked')")" "checked"
+  CTX20="$(run "$DP3_W" | ctx_of)"
+  chk "A20d 钩子：零配置注入生效，账本块指向 docs/HANDOFF.md" "$(yn has "$CTX20" '待办账本（docs/HANDOFF.md:')" yes
+  chk "A20e 两侧死行一致（都是 1）" "$(printf '%s' "$CTX20" | grep -o '[0-9]* 死行' | grep -o '[0-9]*')" "1"
+  # 显式写的 ledger.path 不被跟随覆盖：账本另指一本干净的 ⇒ 死行归 0，补记节仍跟着交接文档
+  cat >"$DP3/docs/LEDGER2.md" <<'MD'
+# 另一本
+
+## 待办账本
+
+| 状态 | 事项 |
+|---|---|
+| 🟡 挂起 | 活行 |
+MD
+  printf '%s' '{"documents":[{"id":"handoff","path":"docs/HANDOFF.md","required":true}],"ledger":{"path":"docs/LEDGER2.md"}}' >"$DP3/doc-budget.json"
+  PYJ5="$("$PY" "$BUDGET_PY" --root "$DP3_W" --quiet 2>/dev/null)"
+  pyv5() { printf '%s' "$PYJ5" | "$PY" -c "import json,sys;o=json.load(sys.stdin)['report'];print($1)"; }
+  chk "A20f 显式 ledger.path 优先（读另一本，死行 0）" "$(pyv5 "o['ledger']['completedRows']")" "0"
+  chk "A20g 显式 ledger.path 不影响补记节跟随" "$(pyv5 "o['addenda'].get('exists', 'checked')")" "checked"
+  chk "A20h 钩子同样读显式指定的那一本" "$(run "$DP3_W" | ctx_of | grep -c 'docs/LEDGER2.md:')" "1"
 fi
 
 # ---------------------------------------------------------------- B 组（反向变异，全红才算过）

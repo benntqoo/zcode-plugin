@@ -21,8 +21,8 @@ The repository root **is itself a ZCode local plugin marketplace**: add this dir
 |---|---|---|---|
 | [`skill-forge`](plugins/skill-forge/README.md) | 1.1.8 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
 | [`memory-loop`](plugins/memory-loop/README.md) | 1.1.1 | mechanism · memory | The agent writes durable facts into a candidate inbox at close-out → distill into `MEMORY.md` on demand → re-inject at session start |
-| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.9 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
-| [`impeccable`](plugins/impeccable/README.md) | 4.12.1 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
+| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.10 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
+| [`impeccable`](plugins/impeccable/README.md) | 4.12.2 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
 
 #### skill-forge — automatic experience distillation
 
@@ -45,7 +45,7 @@ Keeps the facts that no document records but every session re-learns with the re
 
 Workspace-level hooks are trust-gated by default, making project-owned constraints hard. This **user-level** plugin reads project declarations on their behalf, bypassing the trust gate:
 
-- **Zero config**: if the project root (the nearest ancestor of cwd containing `.git` / `.zcode` / `.agents`) has a handoff-ledger carrier — `.agents/HANDOFF.md` by default, overridable via `ledger.path` in `doc-budget.json` — `SessionStart` injects the ledger index + doc-size budget automatically
+- **Zero config**: if the project root (the nearest ancestor of cwd containing `.git` / `.zcode` / `.agents`) has a handoff-ledger carrier — `.agents/HANDOFF.md` by default; its location follows the handoff document (`documents` → `handoff`) in `doc-budget.json` — `SessionStart` injects the ledger index + doc-size budget automatically
 - **Optional config**: declare `context[]` (session-start conventions), `rules[]` (`PreToolUse` tool rules whose `action` is `deny`/`ask`), and `entrypoints[]` (rewrite or switch off the session-start index; `[]` turns it off) in `<repo>/.agents/guardrails.json` (fallback `.zcode/`)
 
 ```jsonc
@@ -98,7 +98,7 @@ cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # or symlink
 3. **Start a new session** — hook configuration is snapshotted at session start; running sessions do not hot-reload
 4. **Only `skill-forge` has a mandatory step**: append the three iron rules to `~/.zcode/AGENTS.md` (copy-paste text in [`plugins/skill-forge/README.md`](plugins/skill-forge/README.md), install step 4). The other three plugins work out of the box — context injection, tool rules and design scanning all come from hooks, so **do not** copy them into AGENTS.md (a duplicated rule is a second source of truth; drift is worse than absence). The one optional extra is memory-loop: to make the agent write facts at close-out more reliably, add a line to the repo's `AGENTS.md` ("write fact candidates with `/memory-add` at close-out") — the hook already puts up a reminder every session, so it works without it
 
-Requirements: ZCode desktop; hook processes need **Node** (resolvable on `PATH`); on Windows `impeccable`'s design hook tries `sh` first and falls back to `cmd.exe` — the hook process inherits the desktop app's `PATH`, not the Bash tool's Git Bash `PATH`, so on this machine `sh` is absent and the fallback (`cmd /c impeccable.cmd`) is what actually runs.
+Requirements: ZCode desktop; hook processes need **Node ≥ 22.7** (resolvable on `PATH`) — skill-forge's two hooks are `.js` files written as ES modules with no `package.json` nearby, so they rely on the [module-syntax detection Node turns on by default from 22.7](https://nodejs.org/en/blog/release/v22.7.0); on older versions they exit 1 (the other three plugins' hooks are `.mjs` and unaffected); on Windows `impeccable`'s design hook tries `sh` first and falls back to `cmd.exe` — the hook process inherits the desktop app's `PATH`, not the Bash tool's Git Bash `PATH`, so on this machine `sh` is absent and the fallback (`cmd /c impeccable.cmd`) is what actually runs.
 
 ## Self-check & tests
 
