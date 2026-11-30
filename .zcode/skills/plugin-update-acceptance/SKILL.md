@@ -5,7 +5,7 @@ when_to_use: 账本里有「某插件在 GUI 里更新并验证」这类行；�
 license: MIT
 metadata:
   author: agent
-  version: 1.5.2
+  version: 1.5.4
 ---
 
 # 插件 GUI 更新后的验收

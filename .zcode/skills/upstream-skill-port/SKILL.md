@@ -4,12 +4,15 @@ description: 把上游多工具 skill/设计系统适配成 ZCode 插件的评�
 when_to_use: 上游项目（如 pbakaus/impeccable 类）只支持 Claude Code/Cursor 等而无 ZCode 通道；决定手动落位、vendor 插件还是上游 PR 时；或拿新上游 skill 与已 vendor 的做体量 / 触发成本对比时；适配层要替上游引擎做「扫不扫 / 跑不跑」的预判时。
 metadata:
   author: agent
-  version: 1.4.1
+  version: 1.4.4
 ---
 
 # upstream-skill-port — 跨工具 skill 适配成 ZCode 插件
 
 实例：pbakaus/impeccable 4.9.1 → `plugins/impeccable/`（本仓库第 20 段；2026-11-30 升到 4.12.0，第 32 段）；
+mattpocock/skills v1.3.2 → `skills/` 下 11 条（第 43 段，2026-12-01：27 条里只取模型可调的 11 条。**先做成了插件，当天按用户
+意见改回 `skills/`** —— 纯 skill 的上游集 `cp` 到任何技能根就能用，不值得插件那套 bump 与镜像时序。整包取 + 逐文件对 blob id；
+零改动由 `docs/upstream/mattpocock-skills/VENDORED.sha256` 与 `tests/vendored-skills.test.mjs` 守着）；
 Leonxlnx/taste-skill 2.5.1 → `plugins/taste-skill/`（第 23 段，Stop 闸门直桥实证；2026-11-30 移出市场，
 下文引用它的经验仍然成立）。
 
@@ -42,6 +45,23 @@ gh api "repos/<owner>/<repo>/releases?per_page=30" --jq '.[] | .tag_name + "  " 
 - `--jq` 双引号串里的正则写 `[.]` 不写 `\.`（后者报 invalid escape sequence）。
 - Bash 工具的 stdout 按 GBK 解码：grep 中文文档会输出乱码 —— 中文文件用 Read 读，Bash 里只用 ASCII 模式取行号。
 
+清单本身也是一笔成本：每条模型可触发的 skill 每轮都占 `skills.metadataBudget`（默认 2 万字符，**路径也计入**，
+超限整份降级成只有名字）。公式、降级规则与「只由人触发的改做成命令」见技能 `zcode-host-internals` 二、四节。
+
+**只读评估时整包取更省事**（2026-11-30 实测，mattpocock/skills 一次到位）：`gh api repos/<owner>/<repo>/tarball/<ref>`
+跟着 302 走 codeload，解到仓库外的空目录：
+
+```bash
+W="$TEMP/zcode-upstream/<仓库名>-<日期>"; mkdir -p "$W" && [ -z "$(ls -A "$W")" ]
+gh api "repos/<owner>/<repo>/tarball/<ref>" > "$W/repo.tar.gz" && tar -xzf "$W/repo.tar.gz" -C "$W"
+find "$W"/<owner>-<repo>-* -type f | wc -l        # 应等于树里 blob 数减去符号链接数
+```
+
+- 解出来的目录名带 **7 位短哈希**（`<owner>-<repo>-adadb05`），不是完整 commit 号，脚本里别拼长哈希。
+- 树里有符号链接（`select(.mode=="120000")`）时，Windows 没有建链权限，tar 回退成拷贝而目标还没解出来，报
+  `Cannot create symlink` 并 exit 2 —— 其余文件已解完，无害；按上面的算式对一下数即可。
+- 这条路取来的东西只用来**读**。要 vendor，仍走下面的逐 blob 取法（每个文件带哈希校验）。
+
 **取产物**：`git clone github.com` 在本机同样被连接重置。可达时用稀疏克隆（`--depth 1 --branch <tag>
 --filter=blob:none --sparse` + `sparse-checkout set`）；被重置就走 Git Data API，逐个取 blob 并用 blob 哈希校验：
 
@@ -71,6 +91,8 @@ done < "$W/tree.tsv"
    一眼看清所有变体。⚠️ frontmatter 里的 `hooks:`（Claude 风格 Stop/PostToolUse 块）ZCode 也会静默忽略
    ——要判断被忽略的钩子是**硬防线还是冗余层**：taste-skill 的 Stop-gate 是冗余（正文第 4 步本来就要求
    手动跑 gate.mjs，丢了无碍）；若钩子是唯一防线，就得用插件级 hooks.json 桥回来（见三.4）。
+   同理，**承载调用语义的字段**被忽略也不算「不出错」：`disable-model-invocation: true`（只能人调）被吃掉后，
+   编排型 skill 变成模型可自动触发，还照占清单预算 —— 它在 ZCode 的对应物是**命令**（技能 `zcode-host-internals` 四节）。
 2. **钩子信封**：上游 hook 引擎对 Claude 风格 snake_case 信封（`hook_event_name`/`tool_name`/`tool_input`）
    的 **fallback 是什么**？impeccable 的 `resolve_harness` fallback=claude ⇒ ZCode 信封免改直喂，
    不需要设 harness 环境变量。另一种形态：hook 引擎收 `--hook <host>` 标志、内部 MODES 表
@@ -84,8 +106,13 @@ done < "$W/tree.tsv"
 ## 二、路径决策
 
 - **A 手动落位**（~10 分钟）：通用产物复制到 `~/.agents/skills/`。缺钩子、缺命令入口、手动更新。
-- **B vendor 插件**（推荐，本仓库实例）：`plugins/<name>/` + 市场安装。插件级 hooks **免信任门槛**
-  （项目级 hooks 要逐仓库信任 —— ZCode 已知坑）；与市场通道一致。
+- **A′ 进仓库 `skills/`**（**纯 skill 的上游集默认走这条**，2026-12-01 定；实例 mattpocock-skills）：分发源放 `skills/<名>/`，
+  来源、许可、哈希清单放 `docs/upstream/<名>/`。`cp -r` 到任何技能根即可用，不绑定 ZCode，没有 bump 与镜像时序；
+  体检 F 面比对分发源与用户级安装态。放进项目级 `.agents/skills/` 时宿主当场就认（当前会话的清单即时更新）。
+  代价：没有命名空间 —— `tdd`、`pr` 这类通用名装到用户级会遮蔽项目里的同名 skill。插件对纯 skill 只是多一层包装，
+  这正是 A′ 与 B 的分界。
+- **B vendor 插件**（**带钩子或命令时才选**，本仓库实例 impeccable）：`plugins/<name>/` + 市场安装。插件级 hooks **免信任门槛**
+  （项目级 hooks 要逐仓库信任 —— ZCode 已知坑）；与市场通道一致。代价是每改一处都要 bump、再等镜像与 GUI 更新。
 - **C 上游 PR**：给 provider 注册表加 zcode provider（约 10 行配置 + ZCode 发现规则文档）。
   可与 B 并行，合并后 B 退化为薄壳。
 
