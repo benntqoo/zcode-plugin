@@ -13,7 +13,7 @@
 | 状态 | 事项 | 来源段 | 下一步 / 触发线 / 验证日期 | 备注 |
 |---|---|---|---|---|
 | 🟡 挂起 | 记忆机制两套并存（ZCode 原生 Project Memory + memory-loop），观察后再定是否收敛 | 归档·七 / 35 | 触发线=用户认为观察够了、原生那套产生明显的额外开销、或两套出现冲突时重评，由用户点名 | 用户 2026-11-30 拍板先并用看看。原生：索引每会话注入（约 3.7 KB）+ 后台自动蒸馏会话内容（补记2）；memory-loop：产物可 review 可入库，本仓尚未蒸馏 |
-| ⏳ 验证点 | 2026-12-02 前：四个插件的新版本在 GUI 里更新并验证（impeccable 4.12.4 / skill-forge 1.1.9 / memory-loop 1.1.2 / project-guardrails 1.1.12） | 37 | 更新后：体检八面全绿；E 面没有「兜底放行」行；skill-forge 的 Stop 钩子与 compact 重注入照常 | impeccable 只改了注释与文档。回到原会话发消息也会换上新钩子；pg 的可见效果在 OpenScriptWriter：开场注入不再有「活账本 … (5 死行)」 |
+| 🔴 待办 | pg：README 示例规则 `Write` + `\.env$` + `ask` 对带内容的写入永不命中（`matchText` 把路径与内容字段拼接后整体匹配） | 38 | 用户定修法：只改示例，或改成逐字段匹配（动行为，要补测试）；GUI 更新之前定，可并入 1.1.13 | 受控对照见第 38 段：同规则同路径，去掉 `content` 才命中 |
 | 🟡 挂起 | `doc-budget.json` 写 `"documents": []` 时两侧不同：钩子回退默认清单，闸什么都不检查 | 37 | 触发线=用户定「写空数组是什么意思」（明确关闭还是笔误），或下次改 doc-protocol 脚本时一并定 | 做 `documents` 合并时发现；三个仓都没写空数组 |
 
 ---
@@ -1010,3 +1010,104 @@ sha256 与钉住值一致；近 3 天日志里 project-guardrails 的 PreToolUse
 - **兜底独立有效的证据**：去掉全部 22 处 `finally` 清理、只留兜底 → 退出后磁盘 0 残留；兜底也去掉 → 残留 32。
 - 95 个残留已清；临时目录里别的前缀（`osw-*` 之类）不是本会话建的，没动。做法进了 `regression-proof` 2d。
 - **提交**：测试 `634e1e8`、技能 `3d2c18a`，书账随同一笔。
+
+## 2026-11-30(第38段)四个插件 GUI 更新后的验收 —— 三个通过，pg 装进去的是旧快照，已再 bump 到 1.1.13
+
+**起因**：用户在 GUI 里更新了四个插件（impeccable 4.12.4 / skill-forge 1.1.9 / memory-loop 1.1.2 /
+project-guardrails 1.1.12），要求测试。按 `plugin-update-acceptance` 的四层验收。
+
+**结论**：impeccable、skill-forge、memory-loop 四层全过。project-guardrails 的版本号对上了，安装缓存却缺
+`2e3ea59` 的最后一轮改动 —— 恰恰是账本行要的那一处（OpenScriptWriter 开场不再列「活账本」）。
+
+**验证证据**：
+
+- **体检**：A 面四个插件 manifest = marketplace = 激活。B 面 memory-loop / skill-forge / impeccable 与仓库源
+  逐字节一致；project-guardrails 三处不同（`hooks/lib/entrypoints.mjs`、`README.md`、`test/entrypoints.test.sh`，
+  仓库 → 缓存只有删除行）。C 面 0 ERROR / 1 WARN，D、F、G、H 绿，E 面没有 `fail_open`。
+- **ZCode 日志**（按激活清单的 `updatedAt` 11:41Z 切开）：其后三次 `bootstrap.app.startup.plugins.completed`
+  都是 `diagnosticCount 0`、`hookCount 14`；本会话 `hook.session_start_context.resolved` 为 `written`。
+  `hook.run.allowed` 按 `context.source` 分钩子计数：project-guardrails 的 PreToolUse 行数与本会话
+  `tool.call.started` 逐条相等，只在 Bash / Write 上触发的钩子各与对应工具的调用数相等。没有 `hook.run.failed`。
+  开场注入里账本索引与 memory-loop 的收件箱提示都在。
+- **安装态直调**（入口取自激活 `installPath`；两个脚本共 34 条断言，32 过）：六入口的对照组 + 故障组全过
+  （故障组遥测记 `fail_open`、带错误摘要）；guard 的 deny / ask / 不命中 / 跨工具 / `context[]` / 坏配置全过；
+  impeccable 的 `sh` 主路径、持久 PATH 下 `sh` 为 ENOENT 时的 `cmd.exe` 回退、`.json` 预过滤全过。
+  **红的两条**是同一份夹具在安装态一侧：bash 套件 A24 的夹具（显式 `ledger.from` 一行都不命中），安装态仍输出
+  「活账本 103 B」，仓库源不列；OpenScriptWriter 只读直调，安装态是「HANDOFF 249 行/117 KB · AGENTS 15 KB ·
+  活账本 117 KB(5 死行)」，仓库源没有「活账本」一项。
+- **真实会话探针**：
+  - guardrails 的 **deny**：临时规则 + 哨兵命令，工具结果是 `[guardrails] <理由>`、命令没有执行；删规则后哨兵放行。
+  - impeccable 的 **PostToolUse**：渐变文字的探针 CSS，工具结果里出现 `gradient-text`；消息里的命令路径带
+    `impeccable\4.12.4\…\impeccable.cmd` —— 版本与分支一并得证。
+  - impeccable 的**项目声明扩展名**：根目录 `.impeccable/config.json` 声明 `.md` 后，被忽略目录下的 `.md` 报
+    `low-contrast`；删掉声明后同内容的 `.md` 不再有附加上下文。
+  - 规则文件、声明文件两份 `.json` 写入时都没有附加上下文。探针目录与两份临时文件测完已删，工作区干净。
+
+**根因**（安装缓存为什么是旧的）：
+
+- 缓存里三个文件的 mtime 是 18:41 / 18:44 / 18:46，仓库工作树是 19:13 / 19:21 / 19:23；`plugin.json` 两边都是
+  18:47。版本号 18:47 就写成了 1.1.12，之后三个文件又各改了一轮，19:28 提交为 `2e3ea59`，没有再 bump。
+- 缓存的三个文件**不匹配任何一个提交** —— 是工作树在 18:47～19:13 之间的中间态。
+- 本地市场的流转是「工作树 → `~/.zcode/cli/plugins/marketplaces/zcode-plugin/` → 安装缓存」两次**保留 mtime** 的
+  拷贝。镜像目录的 `.git` 是拷来的（reflog 与 COMMIT_EDITMSG 的时间和主仓逐条相同），不是走 git 协议的克隆 ——
+  装进去的是工作树现状，含未提交的改动。
+- 插件缓存写于 19:41:26，镜像目录 19:41:59 才刷到 `f03fe72`：**先装后刷**。GUI 拷的是上一份镜像，它拍到的是
+  「版本号已是 1.1.12、三个文件还是旧的」的工作树；版本号相同，不再重拷。这个窗口里只有一次会话启动
+  （19:08:42），时间上吻合 —— 但刷新动作在 `zcode-*.jsonl` 里没有事件，触发者这一步是推断。
+
+**处理**：project-guardrails 再 bump 到 1.1.13（四处一起动，`git check-ignore` 无输出，审计 0 ERROR）。
+要在 GUI 里刷新市场再更新，更新后以体检 B 面为准。判法补进了验收技能，「版本号最后动、验收看 B 面」进了 AGENTS.md。
+
+**发现、没动**（入账本）：验收夹具带出一条插件缺陷 —— README 的示例规则 `Write` + `\.env$` + `ask` 对真实的写入
+永不命中。`matchText` 把 `file_path` 与内容字段用换行拼接后整体匹配，`$` 只锚在最后一段的末尾，而真实的 Write
+总带 `content`。受控对照：同一条规则、同一个路径，带 `content` 输出为空，去掉 `content` 才得到
+`permissionDecision: ask`。修法两种（只改示例 / 改成逐字段匹配），等用户定。
+
+**没验证**：skill-forge 的 Stop 钩子与 compact 重注入在真实会话里没有触发条件，`context[]` 注入要带规则文件开新会话，
+`ask` 会打断用户 —— 只有直调覆盖。pg 1.1.13 的安装态要等 GUI 更新（账本 ⏳）。四个一次性脚本没入库，留在
+`%TEMP%\plugin-accept-hNfKzB\`（临时目录，随时可能没了；重验时把写死的版本常量改掉再跑）。
+
+**提交**：本段写入时用户没有要求提交，改动都留在工作区。
+
+**补记1（同日，用户在 GUI 里更新 pg 1.1.13 并重启 ZCode，在恢复的原会话里复测）**：pg 1.1.13 已进安装态，复测通过。
+
+- **体检**：八面全绿 —— A 面 manifest = marketplace = 激活 1.1.13；B 面四个插件与仓库源逐字节一致（上一轮 pg 的 4 处差异全部消失）。
+- **直调**：脚本里写死的版本常量改成 1.1.13 后重跑，27 条全过。上一轮红的两条转绿：A24 夹具安装态输出「HANDOFF 10 行/103 B」，
+  OpenScriptWriter 只读直调输出「HANDOFF 249 行/117 KB · AGENTS 15 KB」，两边都不再有「活账本」一项。impeccable 两条分支 7 条照旧全过。
+- **日志**（按 pg 的 `updatedAt` 12:05Z 切开；只更新了 pg，其余三个的没变）：重启后两次插件解析均 0 诊断；本会话走 resume，
+  有一整套 `bootstrap.app.startup.*`，`session_start_context` 为 `written`；放行行与工具调用逐条相等，没有 `hook.run.failed`。
+  重启瞬间有一串 `mcp.*` 的 warn（`mcp.startup.failed: Session runtime closed`、四个官方 MCP 的请求被 abort），
+  同一窗口里这些 server 都有 `mcp.server.connected` —— 换运行时的瞬态，jev 也连上了。
+- **真实会话**：恢复的会话里 deny 探针照旧 —— 哨兵被拒，删规则后放行，工作区无残留；开场注入重新出现，读到的已是四行的新账本。
+- **还差一眼**：在 OpenScriptWriter 开一个新会话看开场体量块。直调已证，真实会话要用户开 —— 账本那一行据此收窄。
+- **范围外发现**（不是本仓事项，未入表）：用户级钩子 `~/.zcode/hooks/session-context.js` 把 `git status --porcelain` 的整段输出
+  `.trim()`，第一行若是「 M」（未暂存），前导空格被吃掉、成了「M 」。开场注入因此报「1 已暂存 · 6 未暂存」，实际暂存区是空的、
+  `.git/index` 自上次提交起没动过。计数逻辑没错，错在取输出的那一行，改成 `.trimEnd()` 即可。没动 —— 不在本仓，来源不明。
+
+**账本对账**：⏳「pg 1.1.13 更新并验证」收窄为「OpenScriptWriter 新会话开场看一眼」。
+
+**补记2（同日，用户要求顺手修）**：`~/.zcode/hooks/session-context.js` 已修 —— 取 git 输出的那一行由整段 `.trim()` 改成
+`.trimEnd()`，并加注释说明 porcelain 行首的空格不能动。
+
+- **改之前查过的**：`~/.zcode/hooks/` 不是 git 仓库，`D:\Code` 与 `~/.zcode` 下没有它的源文件 —— 只此一份，就地改不产生分叉。
+  `git()` 一共四个调用点（`rev-parse`、`branch`、`log`、`status --porcelain`），都只依赖去掉尾部换行。本仓代码不解析 porcelain，
+  没有同一种写法。
+- **基线与复验**（直调钩子，四个场景）：真实工作树（首行是「 M」）修前报「1 已暂存 · 6 未暂存」，修后「7 未暂存」；
+  夹具「未暂存排首行 + 已暂存 + 未跟踪」修前报「2 已暂存 · 1 未跟踪」，修后「1 已暂存 · 1 未暂存 · 1 未跟踪」；
+  两条守卫（已暂存排首行、干净树）修前修后一致。整段注入里的分支与最近提交没被带坏。
+- **校验脚本自己先红过两条**：守卫用例的期望值写错（漏了行前缀；干净树时钩子本就不输出「工作区」行）。修前先跑一遍基线
+  才暴露 —— 改的是校验脚本，不是钩子。做法补进了 `regression-proof` 第 1 节。
+- **顺带看到、没动**：工作树干净时钩子不输出「工作区」行 —— 代码里「干净」那个分支在 `if (statusPorcelain)` 里面，走不到。
+- 真实会话里的效果要下一次新开或恢复会话才看得到。
+
+**补记3（同日，用户在 OpenScriptWriter 开了新会话）**：账本最后一眼验过，四个插件的 GUI 更新验证收口。
+
+- **怎么验的**：用户在该仓新建会话，让那边的 agent 原样贴出开场注入里的体量行；本会话用 `ReadSession` 读它的回答
+  （钩子的附加上下文不在 messages 里，只能这样取）。
+- **证据**：贴出的原文是「`[entrypoints] 体量：HANDOFF 249 行/117 KB · AGENTS 15 KB`」，与安装态钩子此刻的直调输出
+  逐字相同，没有「活账本」；日志里该会话（`sess_14fd7c9a…`，20:44:34 新建）的开场钩子 20:44:42 `written`。
+  旧快照下同一行是「… · 活账本 117 KB(5 死行)」。
+- **顺带查明**：根因里说的「窗口内唯一一次会话启动（19:08:42）」是该仓一次会话的恢复，不是新建 —— 推断不变。
+  ZCode 项目列表里 OpenScriptWriter 的标题是「拾字」，按仓库名搜项目搜不到。
+
+**账本对账**：⏳「OpenScriptWriter 会话开场看一眼」投影冷层后删除，四个插件的 GUI 更新验证至此结清。
