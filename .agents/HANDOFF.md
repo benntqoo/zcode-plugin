@@ -13,7 +13,10 @@
 | 状态 | 事项 | 来源段 | 下一步 / 触发线 / 验证日期 | 备注 |
 |---|---|---|---|---|
 | ⏳ 验证点 | 2026-12-02 前：关掉原生 Project Memory 后开新会话，开场只剩 memory-loop 的注入；迁进 `MEMORY.md` 的几条用着够不够 | 40 | 用户关掉后开新会话时看一眼开场；缺什么就 `/memory-add` 补候选 | 原生独有的七条持久事实已在关闭前迁入 |
-| 🟡 挂起 | 四个插件 README 的「改完必须开新会话」过时（回到原会话再发一条消息也会重新加载，11-30 实测）；pg「`resume` 未单独实测」同理 | 38–40 | 触发线=下次 bump 该插件时一并改（插件目录下的文件改了就要 bump）；想现在改就四个一起 bump | 根 README 与 CONTRIBUTING 的同一说法已改；pg「`context[]` 与 `ask` 未在真实会话验证」仍成立 |
+| 🟡 挂起 | 三个插件 README（memory-loop / project-guardrails / impeccable）的「改完必须开新会话」过时（回到原会话再发一条消息也会重新加载，11-30 实测）；pg「`resume` 未单独实测」同理 | 38–40、43 | 触发线=下次 bump 该插件时一并改（插件目录下的文件改了就要 bump）；想现在改就三个一起 bump | skill-forge 的已随 1.2.0 订正；根 README 与 CONTRIBUTING 的同一说法已改；pg「`context[]` 与 `ask` 未在真实会话验证」仍成立 |
+| ⏳ 验证点 | 2026-12-03 前：skill-forge 1.2.0 更新后的真实会话验证 —— 新会话里跑 `/skill-audit`，「清单用量」一段出数；验收脚本因「更新后没有新会话启动」跳过的日志对账顺带补上 | 43 | 用户开新会话跑一次 `/skill-audit`；数值与本段补记1 记的量级对得上即可 | 体检 A/B 面与验收脚本已通过（用户已在 GUI 更新；缓存逐字节一致，两个新测试跑在了安装缓存上） |
+| 🔴 待办 | 决定要不要调高 `skills.metadataBudget`（缺省 20000）：11 条已装，清单用量实测约 1.7 万（85%），余约 3 千字符 | 43、44 | 再新增 skill 之前定。调高只改上限，清单有多长才注入多少；不调的话，超限时整份清单静默降级成只有名字 | 用户的全局配置（`~/.zcode/cli/config.json`），agent 不动 |
+| 🔴 待办 | 跑一次 Mimosa 完整项目审计：本段三笔提交前，它的扫描结论都不完整（`python_ast`、`library_source` 不可用，`callgraph` 只有部分），是按兼容策略放行的 | 44补记3 | 用户说一声就跑深度安全扫描；在那之前不宣称项目安全 | 提交 `e6e195c` 新增了约 3.4 千行，其中 23 个文件是原样搬入的上游内容 |
 
 ---
 
@@ -1292,3 +1295,193 @@ project-guardrails 1.1.12），要求测试。按 `plugin-update-acceptance` 的
 **账本对账**：🟡「`documents` 写空数组两侧不同」投影冷层后删除。
 
 **提交**：本段写入时用户没有要求提交，改动都留在工作区（本仓与 stock-agent 各有未提交的文件）。
+
+## 2026-11-30(第42段)评估 mattpocock/skills —— 可提炼；宜「先规范、少量 vendor，子 agent 最后」
+
+**起因**：用户要分析上游 mattpocock/skills（MIT）能不能提炼开发规范，或做成子 agent 植入 ZCode。
+
+**做了什么**：整包取到仓库外（commit `adadb05`，v1.3.2 之后未发版的主干；27 条已发布 + 9 条 in-progress + 4 条 misc），
+规则源亲自读，各 skill 正文与文档集分四路并行读。ZCode 侧的加载器、清单预算记账、子 agent 可用性从程序包读出，并发探针实证。
+沉淀两处：新技能 `.zcode/skills/zcode-host-internals/`（宿主内部机制 + 从程序包核实的做法）；
+`upstream-skill-port` 补整包取法、被忽略字段的语义损失、清单成本指针。
+
+**结论**（对照表在当时的会话里，这里留够下一次直接动手的部分）：
+
+- **两层规范都值得提炼**。工程层是一条主流程 grill → to-spec → to-tickets → implement / implement-spec → code-review → retro，
+  加四个底层词汇（tdd、codebase-design、diagnosing-bugs、domain-modeling）；写作层是 writing-for-agents 的
+  「上下文指针 / 信息层级 / 完成判据 / 先导词 / 剪枝」，以及「只能人调 vs 模型可调」的二分。
+- **整包 vendor 不划算**：27 条里 16 条是只能人调的编排型，靠 `disable-model-invocation` 实现，ZCode 忽略该字段 ——
+  照搬会让它们变成模型可自动触发，还每条占清单预算。对应物是**命令**（零预算）。
+- **子 agent 形式只适合能 AFK 的角色**（Standards 评审、Spec 评审、调研、自包含的实现票）。命名子 agent 的真正价值是
+  **工具表成了硬约束**：上游 code-review、research 都出过递归扇出，作者拒绝在正文里加守卫（该宿主管）。
+  当前宿主下调不到插件自带的 agent，只能落在 `.zcode/agents/`（未实测）。
+- 与现有东西的重叠：`code-quality-review` ↔ `code-review`（缺 Spec 轴）；`regression-proof` ↔ `tdd` / `diagnosing-bugs`；
+  skill-forge ↔ `writing-for-agents`（缺调用模式二分与拆分判据）。
+
+**验证证据**：
+
+- 取件：203 个文件 = 树里 204 个 blob − 1 个符号链接（Windows 无建链权限时 tar 回退拷贝失败，无害）。
+- 子 agent 探针：`Agent type 'visual-judge' not found`、`'pdf:visual-judge' not found`，可用类型只有 `general-purpose, Explore`。
+- 清单成本按代码里的记账公式、用真实文件实算：当前 38 条约 1.43 万字符 / 预算 2 万；只进 11 条模型可调的约 1.81 万；
+  27 条全进约 2.27 万，越线后整份降级成只有名字；16 条只能人调的做成命令则 +0。
+- 未实测：用户级 `~/.zcode/cli/agents/` 是否被加载；`model` / `thoughtLevel` 写法；自定义 agent 能否用 Skill 工具。
+
+**账本动作**：+1 🟡「移植路线待用户拍板」。
+
+**提交**：本段写入时用户没有要求提交，改动都留在工作区。
+
+## 2026-12-01(第43段)mattpocock/skills 移植落地 —— skill-forge 加形态判定与清单用量，vendor 11 条，子 agent 手册
+
+**起因**：第 42 段的评估结论由用户拍板成三件事：可优化的先做；子 agent 做成一份让用户手工建全局 agent 的文档；skill 只做模型可调的 11 条。
+
+**执行前核实**（规划模式下宿主连子 agent 的 `node` / `gh` 也拦，三项留到执行开头）：
+
+- 上游：标签 `v1.3.2`（commit `d1478fc`）与主干 `adadb05` 在这 11 个目录上只差 `domain-modeling` 的两个格式文件。按标签取。
+- 用户级子 agent 目录是 `~/.zcode/agents/`，不是第 42 段和新技能里写的 `~/.zcode/cli/agents/`（那是运行输出目录）。
+  读桌面应用主进程的 `resolveUserSubagentRoot` 才发现，探针复测确认：放对位置后新会话能派发，放错位置静默找不到。
+- 会话的 model-io 记录每条只存对话尾部或增量，宿主日志也没有清单相关的记录 —— 清单用量只能按公式估算。
+
+**做了什么**：
+
+- **skill-forge**：`/skill-forge` 加「定形态」一步与五条写作要求，可产出命令；`/skill-audit` 加「清单用量」与「形态复查」两项；
+  新增 `scripts/skill-budget.mjs`（按宿主的记账公式估算，应用自带的内置插件按上限报，并拿启动日志的 `skillRootCount` 自检）；
+  Stop 钩子的抑制正则认命令路径，提示文案给出命令落点。
+- **子 agent**：四个一次性探针会话实测后写成 `docs/operations/global-subagents.md` —— 用户级与项目级目录都加载、
+  定义不热加载、`tools` 白名单生效、子 agent 能调 Skill 工具、插件自带的 agent 仍调不到。四个角色的完整定义在手册里。
+- **vendor**：`plugins/mattpocock-skills/`，24 个文件逐个对上游 blob id；`VENDORED.sha256` 守零改动。
+  根 README 双语、`marketplace.json`、`CONTRIBUTING.md`、`AGENTS.md` 的 vendored 条款、两个项目技能同步。
+- **订正**：`zcode-host-internals` 升 1.0.1（目录、已实测的前言键、设置页字段、读 asar 的做法）。
+
+**验证证据**：
+
+- 全套 `node --test` 149 条（原 135 + 14），直接跑与体检环境（`PLUGIN_TELEMETRY=off CI=1`）各一遍全过；钩子套件 79 条。
+- 变异检验：Stop 钩子的新测试在旧钩子上 2 红 2 绿（「命令路径放行」「文案含命令落点」红，两条守卫绿）；对新代码做三个变异
+  （正则改回、去掉文案行、放回同名遮蔽的 bug），各有对应用例变红；vendored 测试对改了一字节的拷贝变红。
+- 预算脚本用本会话的真实清单校准：上限 15,888，扣掉自检指出的 5 条未启用内置 skill 后与真值差 1 个字符。
+- 审计 0 ERROR；体检 `--ci` 通过；相对链接 52 个可达；改动路径 `git check-ignore` 全部无输出；临时目录零残留。
+
+**测试抓到的真问题**（都已修）：命令行 `--app-dir` 被存成带连字符的键而静默失效；后加进来的内置 skill 被同名遮蔽逻辑误删。
+
+**账本动作**：🟡「移植路线待拍板」投影冷层后删除；「四个插件 README」一行收窄为三个（skill-forge 的已订正）；
++1 ⏳「GUI 更新安装后验证」、+1 🔴「手工建四个全局子 agent」、+1 🔴「是否调高 metadataBudget」。
+
+**提交**：本段写入时用户没有要求提交，改动都留在工作区。
+
+**补记1（同日，用户提出后改道）**：用户问 `mattpocock-skills` 该怎么装，认为它是给 Claude Code 的、ZCode 里很多调不了，
+提出跟 `doc-protocol` 一样把可移植的放进 `skills/`。先实测再改：把 11 条临时放进项目级 `.agents/skills/`，宿主当场全部
+列进当前会话的 skill 清单，`tdd` 经 Skill 工具加载成功、旁支文件路径正确 —— 「调不了」不成立，11 条都是不绑定 agent 的
+标准 skill 目录，插件对纯 skill 只是多一层包装。
+
+- **改了什么**：11 条移到 `skills/<名>/`；插件 `plugins/mattpocock-skills/` 与市场条目撤掉（不留两条通道）；
+  来源说明、`LICENSE`、`VENDORED.sha256` 移到 `docs/upstream/mattpocock-skills/`，搬动后 24 个文件的哈希逐一复核未变。
+  守卫测试改查仓库源（不再经 `pluginFile`），相对链接的检查收紧为只能指向同一个 skill 目录。根 README 双语、
+  `CONTRIBUTING.md`、`AGENTS.md`、`skills/README.md`、子 agent 手册、三个项目技能同步。
+- **代价**：失去插件的命名空间。`tdd`、`pr`、`research` 这些通用名装到用户级会遮蔽项目里的同名 skill —— 写进了来源说明
+  与 `skills/README.md`。
+- **装法**（给用户）：`cp -r skills/<名> ~/.agents/skills/<名>`，或拷进某个项目的 `.agents/skills/`；装完开新会话。
+- **验证**：`node --test` 149 条（两种环境）；审计 0 ERROR；体检 `--ci` 通过；本机体检全绿 —— 用户已在 GUI 把 skill-forge
+  更新到 1.2.0，A 面四方相等、B 面缓存逐字节一致、F 面对未安装的 11 条自动跳过。`accept-plugin-update.mjs` 通过，
+  C 面把两个新测试跑在了安装缓存上（33 条）。验收脚本的日志对账因更新后没有新会话启动而跳过。
+- **账本动作**：⏳「GUI 更新安装后验证」收窄为「新会话里跑 `/skill-audit`」；🔴「metadataBudget」一行改成按 `skills/` 的装法。
+
+**补记2（同日，用户按手册建好四个之后的核对）**：用户贴出「新建子智能体」表单截图，问「可用工具」「后台运行」是否和手册不一样。
+先读用户保存的四个文件，再直接派这四个 agent 各自自述工具表与上下文（不调工具），最后读表单代码对照。
+
+- **手册错在三处，已改**：
+  1. 表单字段表多列了五项。权限模式、最大轮数、禁用工具、技能、后台运行只在界面文案表里有词条，表单代码没有引用 ——
+     按字节定位键名、数文案表区间之外的出现次数，五个键都是 0 次。真实表单只有七项。
+  2. 工具一栏与界面的勾选清单对不上。清单固定九项，没有 `Skill`；文件里已有、不在清单里的工具名，界面保存时原样保留
+     （`vnr` / `ynr` 两个函数）；「自定义」下全部不勾，保存出来等于「默认所有权限」。
+  3. 后台运行不是 agent 的属性，是派发时决定的。`background` 键宿主会解析，但宿主核心与桌面应用里都没找到读它的地方。
+  `zcode-host-internals` 里同样的错误一并订正（1.0.3），并补上「文案表里有词条 ≠ 表单里有控件」的核法。
+- **四个 agent 的实测**（自述）：两个评审是 Bash、Read，AGENTS.md 已注入，没有 Skill；`researcher` 多了 Edit；
+  `implementer` 用的是「默认所有权限」，拿到全部 MCP 工具的定义，有 Skill、没有 Agent。
+  同一个三行问题的用量：`implementer` 约 5.6 万 token，其余三个约 6 千。
+- **模型**：四个文件都固定成了同一个模型加最高推理档位，是用户在下拉里选的。「继承默认」保存时不写模型行。
+- **留给用户的两个可选调整**：`implementer` 改成自定义工具并在文件里加 `Skill`；`researcher` 去掉 `Edit`。已入账本。
+- **验证**：本轮只有文档改动（手册、技能）；相对链接与体量闸复核通过。
+
+**补记3（同日，`Skill` 在界面上加不了）**：用户反馈「`Skill` 我在 GUI 上无法操作」—— 属实，勾选清单里没有它，只能在文件里给。
+
+- **改动（仓库外）**：`~/.zcode/agents/implementer.md` 由 agent 直接编辑，在前言加了 `tools:`（Read、Edit、Write、Bash、Skill），
+  用的是界面自己的竖排写法。`researcher.md` 的 `Edit` 是用户先在界面上去掉的（文件 00:36 改过）。
+- **验证**：本会话里再派 `implementer`，拿到的仍是旧定义（全部工具）—— 运行中的会话不重读定义文件。另开一次性会话派发，
+  自述工具为 Bash、Edit、Read、Skill、Write 加宿主给的协调工具，恰好是清单里的五个。探针会话已归档。
+- **未做**：11 条 skill 还没装进任何技能根，`implementer` 提示词里要加载的 `tdd` 目前找不到。装法在 `skills/README.md`，并入活表那一行。
+- **手册与技能**：「分两步」的说法改成「`Skill` 只能在文件里给，界面上做不了」。
+- **账本动作**：🔴「可选：收窄两个子 agent 的工具表」投影冷层后删除。
+
+## 2026-12-01(第44段)11 条 skill 装进用户级技能根 —— 逐字节一致、可加载；清单用量到 85%
+
+**起因**：用户把 `skills/` 下那 11 条装到了 `~/.zcode/skills/`（连同 `doc-protocol` 也拷了一份过去），要求核对是否装对。
+
+**核对**：
+
+- 发现：宿主当场把 11 条列进了当前会话的 skill 清单，路径都在 `~/.zcode/skills/<名>/`，描述解析正常。
+- 文件：11 个目录共 23 个文件，与仓库 `skills/` 逐字节一致（`diff -rq` 无输出；体检 F 面全部「分发源 = 安装态」）。
+- 加载：用 Skill 工具加载 `domain-modeling`，正文完整，基目录解析到 `~/.zcode/skills/domain-modeling`，两个旁支文件的相对路径正确。
+- 遮蔽：stock-agent（20 条）与 OpenScriptWriter（7 条）的项目级 skill 里没有与这 11 个名字相同的，不会被用户级遮蔽。
+
+**两个发现**：
+
+- `doc-protocol` 现在两处各一份（`~/.zcode/skills/` 新拷、`~/.agents/skills/` 原有），内容相同，ZCode 里 `.zcode` 那份生效。入账本。
+- 清单用量：11 条只占 2,672 字符（用户级路径短）。实际总量约 17,007 / 20,000（85%），余约 3 千字符；
+  脚本报的上限是 18,570（93%），其中含宿主没加载的 4 条应用自带 skill。是否调高预算入账本，等用户定。
+
+**账本动作**：「装 skill 并量用量」一行收窄为「是否调高 metadataBudget」；+1 🔴「删除重复的 doc-protocol」。
+
+**提交**：本段写入时用户没有要求提交，改动都留在工作区。
+
+**补记1（同日，技能统一到 `~/.agents/skills`；子智能体改成文件分发）**：用户把 `~/.zcode/skills/` 清空，技能全部统一到
+`~/.agents/skills/`，并要求子智能体照 `skills/` 的样子做成目录、一个 agent 一个文件，方便移植，也顺便解决
+「`Skill` 在界面上加不了」。
+
+- **技能核对**：`~/.zcode/skills/` 已是空目录；11 条与 `doc-protocol` 在 `~/.agents/skills/` 下与仓库逐字节一致；两处之间无重复。
+  🔴「删除重复的 doc-protocol」随之结清。
+- **新建 `subagents/`**：四个定义文件（前言 + 系统提示词）。正文从手册原来的定义块里程序化提取，不手抄；前言重写 ——
+  `tools` 用设置页自己的竖排写法，`implementer` 里写进 `Skill`；不写 `model` / `thoughtLevel`（分发源不钉模型）；
+  写明 `injectAgentsMd: true`。手册里的四个定义块删掉，只留指向；另写 `subagents/README.md`。
+- **体检 F 面扩展**：加「`subagents/<名>.md` ↔ `~/.zcode/agents/<名>.md`」比对。模型与推理档位两行视作本机设置不比；
+  前言结束线后的空行、换行符、文件末尾空白也不比；其余差一个字报红并指出行号。为此给 `scripts/healthcheck.mjs` 的主流程
+  加了「被直接运行才执行」的判断，比对函数才能被测试导入。
+- **测试** `tests/subagents.test.mjs`（6 条）：分发源规格（名字与文件名一致、描述必填、工具是列表且不含 `Agent`、评审角色只读、
+  不钉模型）+ 比对的归一化。三个变异（去掉末尾换行归一化、不去模型行、不去结束线后的空行）各有对应用例变红。
+  写测试时抓到一个真 bug：没有结尾换行的文件与有的文件归一化后不相等，手写的源文件会和界面保存的文件永远比不一致。
+- **安装态同步**：本机四个安装态按分发源重铺，保留用户在界面上选的模型与推理档位。实质变化只有 `researcher` 去掉
+  `Grep`、`Glob`（子 agent 本来也拿不到这两个）。
+- **验证**：新会话里派四个 agent 各自自述工具，与分发源逐一吻合；本机体检 F 面子智能体四条全绿；
+  `node --test` 155 条（原 149 + 6）两种环境全过；审计 0 ERROR；体检 `--ci` 通过。
+  ⚠️ 本机体检第一次跑报 1 处硬失败，当时的输出只截了 F 面、没留下失败行，原因没查到；随后连跑三次都通过。
+  那次与探针会话的四个子 agent 并发，负载是未经验证的猜测。
+- **文档**：根 README 双语加「子智能体（手动安装）」一节；`CONTRIBUTING.md` 加目录树与「新增一个子智能体」；
+  `AGENTS.md` 加分发源与安装态一致的规则；项目技能 `zcode-host-internals` 升 1.0.5。
+- **账本动作**：🔴「删除重复的 doc-protocol」投影冷层后删除。
+
+**提交**：补记写入时用户没有要求提交，改动都留在工作区。
+
+**补记2（同日，手册并入 `subagents/README.md`）**：用户问 `docs/operations/` 是否该删 —— 该删。补记1 建 `subagents/README.md` 时，
+「怎么装、设置页怎么改、分发源与安装态」在两份文档里各写了一遍。
+
+- **合并**：手册里独有的三样（验收步骤、排错表、升级后的探针）并进 `subagents/README.md`，它是这个主题唯一的一份说明；
+  删除 `docs/operations/`（未入 git，里面只有那一个文件），`docs/` 回到原来的四个目录。
+- **跟着改的引用**：根 README 双语各两处、`docs/upstream/mattpocock-skills/README.md` 一处、项目技能 `zcode-host-internals`（1.0.6）、
+  `CONTRIBUTING.md` 目录树里去掉 `operations`。
+- **改引用时写错一处相对路径**：上游来源说明在 `docs/upstream/` 的下一层，回仓库根要上三级，写成了两级。链接检查抓到，已修。
+- **新约定**：`subagents/` 里除 `README.md` 外每个 `.md` 都是一个子智能体（体检与测试按此认定），别的文档不放进去。
+- **验证**：相对链接全部可达；体量闸通过；体检 `--ci` 通过；`tests/subagents.test.mjs` 6 条全过。
+
+**提交**：补记2 写入时用户没有要求提交，改动都留在工作区。
+
+**补记3（同日，提交）**：用户说提交。按约定分三笔，直接提交在 `main`，未推送：
+
+- `e6e195c` —— 代码与配套文档（48 个文件）：skill-forge 的两个命令、Stop 钩子、预算脚本与版本 1.2.0；11 条 vendored skill 与来源说明；
+  `subagents/` 分发源；体检 F 面的子智能体比对；四个新测试文件；根 README 双语、`CONTRIBUTING.md`、`AGENTS.md`。
+- `4acdef4` —— 项目技能：`zcode-host-internals` 新增，`upstream-skill-port` 与 `plugin-update-acceptance` 更新。
+- 本笔 —— 书账。
+
+提交前订正了来源说明里的一句错话：我写过「上游把两个 `.sh` 标为可执行，Windows 上提交记为普通文件」，
+查上游 git 树，它们本来就是普通文件（100644），可执行位只是整包下载时解压工具给的。仓库里的模式与上游一致。
+
+提交前检查：`node --test` 155 条、钩子套件 79 条、本机体检八面全过，改动路径 `git check-ignore` 全部无输出。
+⚠️ Mimosa 在每次 `git commit` 前都提示扫描结论不完整（`python_ast`、`library_source` 不可用，`callgraph` 只有部分），
+按兼容策略放行。完整审计没有做，已入账本。
