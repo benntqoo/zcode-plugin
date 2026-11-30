@@ -5,7 +5,7 @@ when_to_use: 账本里有「某插件在 GUI 里更新并验证」这类行；�
 license: MIT
 metadata:
   author: agent
-  version: 1.2.0
+  version: 1.3.0
 ---
 
 # 插件 GUI 更新后的验收
@@ -16,7 +16,7 @@ metadata:
 |---|---|---|---|
 | ① 体检 | 文件对不对 | `node scripts/healthcheck.mjs` | 八面全绿。A 版本三方对账（manifest = marketplace = 激活）、B 安装缓存逐字节。B 绿之后，回归套件跑的仓库源就等于安装态 |
 | ② ZCode 日志 | 新会话加载的是不是新的、钩子有没有失败 | `~/.zcode/cli/log/zcode-<日期>.jsonl`，按 `installed_plugins.json` 的 `updatedAt` 切开 | `bootstrap.app.startup.plugins.completed`（`diagnosticCount` 为 0）发生在更新之后；`hook.session_start_context.resolved`；`hook.run.allowed` 的条数与本会话发出的工具调用数对得上；没有 `hook.run.failed` |
-| ③ 安装态直调 | 各入口在新版本上的行为 | 入口路径取激活 `installPath`，写死成常量，脚本开头与清单核对；`PLUGIN_TELEMETRY=off`，数据目录指到临时目录 | 五入口的对照组 + 故障组、账本索引夹具、impeccable 两条启动分支 |
+| ③ 安装态直调 | 各入口在新版本上的行为 | 入口路径取激活 `installPath`，写死成常量，脚本开头与清单核对；`PLUGIN_TELEMETRY=off`，数据目录指到临时目录 | 六入口的对照组 + 故障组、账本索引夹具、impeccable 两条启动分支 |
 | ④ 真实会话探针 | 宿主 → 钩子 → 宿主这条回路 | 三条探针（见下） | 工具结果里的拒绝理由 / 附加上下文 |
 
 ## 日志能证明什么
@@ -33,10 +33,19 @@ metadata:
 每条放行记录的 `durationMs` 是宿主侧端到端的钩子耗时（含进程启动）—— 文档里的钩子性能数字从这里取，别用单次手测
 （复核命令见仓库 `CONTRIBUTING.md`「async: true 的真实语义」一节）。
 
+**恢复的会话也会换上新钩子**（11-30 实证一次）：README 说「hook 配置在会话启动时快照，运行中的会话不热加载」。
+实测用户在 GUI 更新插件后**回到原会话发一条消息**，会话走的是 resume —— 日志里有一整套 `bootstrap.app.startup.*`
+（含 `plugins.completed`）和 `session.resumed`，进程轮询抓到 PostToolUse 钩子的命令行已经指向新版本的安装目录。
+所以验 PostToolUse 一类的钩子不必非开新会话；靠 `startup` 才看得到的东西（开场注入）仍然要新会话。
+别凭「这是恢复的会话」就断定钩子还是旧的 —— 拿证据（进程轮询，见 ④）。
+
 ## ③ 直调
 
-- **fail-open（五个入口）**：对照组证明夹具走到了目标代码；故障组用 `--import` 预载补丁在目标路径上抛错，
+- **fail-open（六个入口）**：对照组证明夹具走到了目标代码；故障组用 `--import` 预载补丁在目标路径上抛错，
   并断言标记文件存在。`tests/hook-fail-open.test.mjs` 跑的是仓库源，安装态用同一套写法换成激活路径。
+  故障组同时断言遥测行是 `fail_open`、带错误摘要 —— 兜底之后进程 exit 0，ZCode 日志里没有它的条目，这一行是唯一痕迹。
+  遥测目录是从 home 推出来的常量：把钩子进程的 `HOME` / `USERPROFILE` 指到临时目录来接住它，
+  并把 `PLUGIN_TELEMETRY` 显式打开（体检和 CI 会带着 `=off` 起测试）。
 - **impeccable 两条分支**：钩子进程继承的是桌面应用的持久 PATH（注册表 User + Machine），不是 Git Bash 的。
   持久 PATH 上没有 `sh` 时第一项启动尝试 ENOENT，走 `cmd.exe` 回退。直调时把子进程的 `Path` 换成持久 PATH
   的字面值，先断言 `spawn('sh')` 是 ENOENT，再跑钩子。
