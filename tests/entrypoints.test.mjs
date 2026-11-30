@@ -17,8 +17,20 @@ import {
   sliceRegion,
 } from "../plugins/project-guardrails/hooks/lib/entrypoints.mjs";
 
+// 本进程建过的夹具目录，进程退出时兜底再清一遍。用例本该在 finally 里自己删；
+// 2026-11-30 有三条新用例漏了 try/finally，每跑一次漏 5 个目录、一天攒下 95 个。
+const MADE_REPOS = [];
+process.on("exit", () => {
+  for (const root of MADE_REPOS) {
+    try {
+      rmSync(root, { recursive: true, force: true });
+    } catch {}
+  }
+});
+
 function tmpRepo(files) {
   const root = mkdtempSync(join(tmpdir(), "guardrails-ep-"));
+  MADE_REPOS.push(root);
   for (const [rel, content] of Object.entries(files)) {
     const abs = join(root, rel);
     mkdirSync(join(abs, ".."), { recursive: true });
@@ -490,14 +502,18 @@ test("loadBudgetConfig：documents 按 id 合并 —— 只写 id / path 不再�
   const root = tmpRepo({
     "doc-budget.json": JSON.stringify({ documents: [{ id: "handoff", path: "docs/HANDOFF.md" }] }),
   });
-  const cfg = loadBudgetConfig(root);
-  const handoff = cfg.documents.find((d) => d.id === "handoff");
-  assert.equal(handoff.path, "docs/HANDOFF.md", "仓库写的路径生效");
-  assert.equal(handoff.maxLines, DEFAULT_HANDOFF.maxLines, "行数上限从默认补回");
-  assert.equal(handoff.maxBytes, DEFAULT_HANDOFF.maxBytes, "字节上限从默认补回");
-  // required 不在这里断言：钩子的默认条目不带它（钩子只显示体量、不判缺席），补回与否见下面那条跨侧用例
-  assert.ok(!cfg.documents.some((d) => d.id === "instructions"), "没写的 id 不检查（完整清单，与此前一致）");
-  assert.equal(cfg.ledger.path, "docs/HANDOFF.md", "派生节仍跟着交接文档");
+  try {
+    const cfg = loadBudgetConfig(root);
+    const handoff = cfg.documents.find((d) => d.id === "handoff");
+    assert.equal(handoff.path, "docs/HANDOFF.md", "仓库写的路径生效");
+    assert.equal(handoff.maxLines, DEFAULT_HANDOFF.maxLines, "行数上限从默认补回");
+    assert.equal(handoff.maxBytes, DEFAULT_HANDOFF.maxBytes, "字节上限从默认补回");
+    // required 不在这里断言：钩子的默认条目不带它（钩子只显示体量、不判缺席），补回与否见下面那条跨侧用例
+    assert.ok(!cfg.documents.some((d) => d.id === "instructions"), "没写的 id 不检查（完整清单，与此前一致）");
+    assert.equal(cfg.ledger.path, "docs/HANDOFF.md", "派生节仍跟着交接文档");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("loadBudgetConfig：仓库显式写的字段优先；默认里没有的 id 原样保留；默认表不被污染", () => {
@@ -510,20 +526,28 @@ test("loadBudgetConfig：仓库显式写的字段优先；默认里没有的 id 
       ],
     }),
   });
-  const [handoff, extra, junk] = loadBudgetConfig(root).documents;
-  assert.equal(handoff.maxLines, 100, "显式写的行数上限优先");
-  assert.equal(handoff.required, "warn", "仓库写的字段原样保留 —— 哪怕默认条目里没有这个字段");
-  assert.equal(handoff.maxBytes, DEFAULT_HANDOFF.maxBytes, "没写的字段仍是默认");
-  assert.deepEqual(extra, { id: "extra", path: "NOTES.md", maxBytes: 10 }, "默认里没有的 id：原样保留");
-  assert.equal(junk, "not-an-object", "不是对象的条目原样保留（由下游各自跳过）");
-  assert.equal(DEFAULT_HANDOFF.maxLines, 2000, "默认表没被这次合并改动");
-  assert.equal(DEFAULT_HANDOFF.path, ".agents/HANDOFF.md");
+  try {
+    const [handoff, extra, junk] = loadBudgetConfig(root).documents;
+    assert.equal(handoff.maxLines, 100, "显式写的行数上限优先");
+    assert.equal(handoff.required, "warn", "仓库写的字段原样保留 —— 哪怕默认条目里没有这个字段");
+    assert.equal(handoff.maxBytes, DEFAULT_HANDOFF.maxBytes, "没写的字段仍是默认");
+    assert.deepEqual(extra, { id: "extra", path: "NOTES.md", maxBytes: 10 }, "默认里没有的 id：原样保留");
+    assert.equal(junk, "not-an-object", "不是对象的条目原样保留（由下游各自跳过）");
+    assert.equal(DEFAULT_HANDOFF.maxLines, 2000, "默认表没被这次合并改动");
+    assert.equal(DEFAULT_HANDOFF.path, ".agents/HANDOFF.md");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("loadBudgetConfig：空数组与非数组仍回退默认（既有行为不变）", () => {
   for (const documents of [[], "nope", null]) {
     const root = tmpRepo({ "doc-budget.json": JSON.stringify({ documents }) });
-    assert.equal(loadBudgetConfig(root).documents, BUDGET_DEFAULTS.documents, JSON.stringify(documents));
+    try {
+      assert.equal(loadBudgetConfig(root).documents, BUDGET_DEFAULTS.documents, JSON.stringify(documents));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   }
 });
 
