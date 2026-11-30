@@ -12,9 +12,12 @@
 
 | 状态 | 事项 | 来源段 | 下一步 / 触发线 / 验证日期 | 备注 |
 |---|---|---|---|---|
-| 🟡 挂起 | impeccable 上游 issue 跟进 | 二十二 | 已提交 [#1470](https://github.com/pbakaus/impeccable/issues/1470)（Open，needs triage）；触发线=上游回复或要求拆分时处理 | 草稿存 [docs/upstream/impeccable-detector-issue-draft-2026-11-14.md](../docs/upstream/impeccable-detector-issue-draft-2026-11-14.md) |
 | 🟡 挂起 | ZCode 原生 Project Memory 开关与 memory-loop 职责重叠，二选一 | 归档·七 | 触发线=用户点名处理。原生项在 `Settings → General → Memory`（默认关），不可浏览不可清除；memory-loop 的产物可 review 可入库 | 从归档主题节「七、遗留问题」并回；原文=archive/handoff-topic-sections-2026-10.md |
 | 🔴 待办 | doc-budget.json 派生节路径不跟随交接文档：仓库只声明 `documents[].path` 时，账本 / 补记 / 段头检查仍读默认路径而静默跳过，钩子的零配置注入也不生效 | 29 | 触发线=有仓库把交接文档放在非默认位置，或下次改 project-guardrails 时一并做（python 与钩子 `defaultSpecs` 让未显式指定 path 的三节继承交接文档路径，需 bump）；此前靠 README 说明兜底 | 实证=验证用例 D（三项全 `[未检]`、exit 0）；三个仓目前都没踩到 |
+| 🔴 待办 | 审查遗留四条小项：README 安装要求补 Node ≥ 22.7；impeccable 的 ignore 命令是 PowerShell 语法，需注明换写；「约 85 ms」改为实测值；project-guardrails README 已知限制里「deny 未在真实会话验证」已过时，连同 `ask` / `context[]` 的表述改对 | 33 / 34 | 触发线=下次动对应插件时一并做（都要 bump） | 前三条=深度审查 m7–m9；第四条单独 bump 不划算，并入 |
+| 🟡 挂起 | `hook-core.mjs` 否认表的前提未证实：项目把否认表里的扩展名声明进 `detector.extensions` 后，引擎的 hook 动词会不会扫 | 33 | 触发线=下次 re-vendor impeccable，或有项目用到非内置的界面扩展名时，在真实会话里验证 | `detect` 已证会扫；若 hook 也扫，就存在漏扫 |
+| 🟡 挂起 | `ledger.to` 为空的语义两侧不同：钩子止于下一个同级标题，Python 闸读到文件末尾，未定以谁为准 | 33 | 触发线=有仓库显式写 `"to": null`，或下次改 doc-protocol 脚本时拍板；定后改任一侧并撤掉守卫测试 | 默认值恒带 `to`，三个仓目前都不触发 |
+| ⏳ 验证点 | 2026-12-02 前：新会话里 jev-decisions 的 MCP 连上（第 34 段补记1 已修） | 34 | 开新会话后日志有 `mcp.server.connected`（plugin:jev-decisions:jev），工具列表含 `jev_*` | 当前会话不会重连；`TYPESAFE_API_KEY` 未配置，调用工具前要先填 |
 
 ---
 
@@ -539,3 +542,158 @@ ZCode 保留的旧缓存（`cache/…/impeccable/4.9.1`）与旧引擎 `~/.impec
 CONTRIBUTING；书账与两个技能随本补记在第三笔里，并带上此前未提交的账本投影
 （pg 1.1.8 / sf 1.1.7 的 GUI 更新验证）。提交前体检全绿（单测 58、钩子套件 42、CI 模式 PASS）。
 提交时没有推送（用户只要求提交）。
+
+## 2026-11-30(第33段)正式使用前的深度审查 —— 六项修复落地，四个插件全部 bump，待 GUI 更新
+
+**起因**：用户要求深度 review 插件能否在环境中正式使用。结论是可以用、无阻塞项，同时列出 9 条 Minor；
+用户指定修 m2 → m1 → m6 → m3/m5 → m4，并追加两项拍板（见下）。审查侧的实证：四个插件的安装态与仓库源
+逐字节一致，本会话 7 个钩子全部注册；vendored 的 63 个文件按 blob SHA 与上游 `e8bb443` 相等；引擎 0.1.32 的
+sha256 与钉住值一致；近 3 天日志里 project-guardrails 的 PreToolUse 跑了 2628 次、零失败。
+
+**做了什么**：
+
+- **m2 审计误报**：`scripts/audit-plugins.mjs` 的 SessionStart source 白名单漏了 `resume`（官方 guide 列了四种），
+  每次体检凭空多 3 条 WARN。补上后是 `0 ERROR / 1 WARN`。
+- **m1 启动路径的说法与事实不符**：三处文档写 Windows「走 Git Bash 的 `sh`」。实测钩子进程继承的是桌面应用的
+  持久 PATH（本机没有 `sh.exe`），impeccable 实际靠 `cmd.exe` 回退在跑；在 Git Bash 里手跑，验证的是另一条
+  分支。根 README 双语、插件 README、wrapper 注释、runbook 第 7 步全部改对。
+- **m6 入口兜底**：五个入口脚本（guardrails 两个、memory-loop 一个、skill-forge 两个）包上顶层 try/catch，
+  库函数意外抛错时退化为放行，不再以 exit 1 丢掉当次输出。
+- **m3 / m5 账本索引**：`⏳` 行的日期认 `YYYY-MM-DD`（原先只认 `MM-DD`，`2026-11-01` 还会先撞上非法的
+  `26-11` 而被判成无日期）；`from` 写成正则时，终止层级改从命中的标题行取（原先退化成任意标题即止，
+  挂在 `###` 下的账本行一条都注入不了）。
+- **m4 分叉如实化**：`ledger.to` 为空时钩子止于同级标题、Python 闸读到文件末尾。没有改任何一侧的语义，
+  只把注释里不成立的「与 Python 一致」改对，并加守卫测试钉住这个分叉。
+
+**两项拍板**（用户，本段）：
+
+- **impeccable 只动适配层时版本进 patch 位**：4.12.0 → 4.12.1。原约定「插件版本号 = 上游版本号」与根
+  AGENTS.md「插件目录内任何改动都 bump」相抵。新口径写进插件 README「来源与版本」和 `upstream-skill-port`
+  三.2：跟随上游，只动适配层时进 patch 位，上游日后出到同名 patch 版时插件再进一位。
+- **skill-forge 的两个入口一并包上**（1.1.7 → 1.1.8），四个插件的入口从此同构。
+
+**验证证据**：
+
+- `node --test tests/*.test.mjs` 74 条全过（新增 16 条）；`entrypoints.test.sh` 42 条全过；`healthcheck --ci`
+  PASS；本机 healthcheck 的 8 处硬失败全是 GUI 更新前的预期信号（账本 🔴）。
+- 兜底测试带变异证据（`tests/hook-fail-open.test.mjs`）：五个入口临时还原到 HEAD 后，对照组 5 条仍过，
+  故障组 5 条全部以 exit 1 变红；恢复后全过。故障用 `--import` 预载补丁注入，并断言「故障确实被触发」，
+  防夹具没走到时空对空假绿。
+- `stop-skill-nudge.js` 新增的目录校验另测四种情形（绝对路径 / 相对路径 / 含 `..` / 未给）；去掉 `..`
+  检查的变异会让它变红。
+- 第 32 段留下的两个问题在此结清。**真实会话的观测标记找到了**：用 Write 写一个带渐变文字的探针 CSS，
+  工具结果里出现引擎的 `PostToolUse:Write hook additional context`（报 `gradient-text`），项目的
+  `.impeccable/hook.cache.json` 同时多出本会话的条目——预过滤与钩子在真实会话里生效得到验证。
+  「只改适配层怎么 bump」见上面的拍板。
+
+**踩到的坑**（做法已进技能，这里只留事实）：
+
+- 钩子进程的 PATH 不等于 Bash 工具的 PATH（`upstream-skill-port` 五节首条）。
+- Mimosa 拦下对 `stop-skill-nudge.js` 的整文件 Write，被标的是没改过的旧代码；改成带显式校验的写法后
+  通过（`mimosa-guarded-edits`）。
+- 给内置模块打补丁要做在默认导出上：`import()` 返回的命名空间是只读的，赋值不生效。
+
+**没修、没验证**：m7–m9 入账本；`context[]` 注入与 `rules[]` 的 deny/ask 仍只有单元测试覆盖（插件 README
+的已知限制里已记）。
+
+**同轮同步的文档**：根 README 双语（安装要求、测试说明、插件表）、三个插件的 README、CONTRIBUTING 的
+钩子规矩、两个项目技能。
+
+**账本对账**：无完成项。新增 🔴 2 行（四个插件的 GUI 更新、审查遗留 m7–m9）、🟡 2 行（否认表的前提待证实、
+`ledger.to` 为空的语义待定）。
+
+**提交**：本段写入时用户没有要求提交；第 34 段验收通过后用户要求提交，改动分三笔——代码与配套文档
+`a81ce02`、技能 `fd4f775`、书账另起一笔。
+
+**补记1（同日，上游 issue 有回应）**：用户给出 #1470 的链接，账本 🟡「impeccable 上游 issue 跟进」的触发线
+（上游回复）已满足。实查：issue 仍 open、标 `needs triage`、零评论；2026-11-27 上游把它指派给
+`abdulwahabone`，对方开了 PR [#1687](https://github.com/pbakaus/impeccable/pull/1687) 并于当日并入 `next`
+（+5 行，只动 `docs/CLI-CONTRACT.md`，写明文件扫描与 URL 扫描对 overused-font / 渐变对比度 / nested-cards
+三条规则的读法不同；不含检测逻辑改动；PR 正文写 `Fixes #1470`）。默认分支是 `main`，`next` 领先它 44 个
+提交——issue 要等 `next` 落到 `main` 才会自动关闭，不需要我们动手。那份文档是上游仓库根目录的文件，
+不在本插件 vendor 的 `.agents/skills/impeccable/` 里，所以插件没有改动：现在没有，`next` 落地后也没有。
+
+**口径更正（第 22 段「上游反馈线索」）**：三条请求（补文档）上游都办了，但对方在 `next` 构建（引擎 0.1.31）
+上复跑后订正了我们两处推断——
+
+- ① overused-font：「声明 / 渲染双口径」成立（文件扫描看声明，URL 扫描看实际渲染），但第 22 段拿到的
+  「浏览器端不报」另有原因：URL 扫描要求至少 20 个采样文本元素，当时的夹具只有约 1 个，先被这条下限
+  压掉了，不能当作双口径的证据。
+- ② low-contrast：「同一文件两次检测 2.1→1.5:1」不是采样点随文本长度漂移——文件扫描取渐变最差端点，
+  数值不随文案变；2.1:1 来自当时的旧引擎 0.1.24。会随几何变化的是 URL 扫描（文本框内取 15 点报最差）。
+- ③ nested-cards：判据与第 22 段的观察一致——内层需要有边框或阴影，只有圆角加半透明底不算；padding 和
+  实底都不是判据。静态引擎只在完整页面上跑这条。
+
+**账本对账**：🟡「impeccable 上游 issue 跟进」投影冷层后删除——上游没有要求我们回复或拆分。
+
+**补记2（同日，用户拍板）**：不在上游 issue 下留言；按用户要求在 impeccable 插件 README「设计钩子」一节
+加一行指针，指向 PR #1687 并点明编辑钩子走的是文件扫描口径。4.12.1 当时还没装，这行并进 4.12.1，不再进位。
+
+## 2026-11-30(第34段)四个插件 GUI 更新后的验收 —— 全部生效，账本行结清
+
+**起因**：用户在 GUI 里更新了四个插件（sf 1.1.8 / ml 1.1.1 / pg 1.1.9 / impeccable 4.12.1），要求测试验证。
+账本 🔴 行的验证线是「healthcheck 八面全绿 + 新会话顶部仍见三段钩子注入」，两条都满足；本轮在此之外
+补了安装态直调和真实会话探针。验收法沉淀在 `.zcode/skills/plugin-update-acceptance/SKILL.md`。
+
+**验证证据**（四层）：
+
+- **体检**：`node scripts/healthcheck.mjs` 八面全绿。A 面四个插件 manifest = marketplace = 激活；
+  B 面安装缓存与仓库源逐字节一致；C 面 0 ERROR / 1 WARN。
+- **ZCode 日志**（`~/.zcode/cli/log/zcode-2026-11-30.jsonl`，按激活清单的 `updatedAt` 切开）：插件解析
+  事件发生在更新之后（hookCount 14、diagnosticCount 0）；`hook.session_start_context.resolved` 为 `written`；
+  本会话开头逐条数过一次，project-guardrails 的 PreToolUse 放行条数与发出的工具调用数一一对应；
+  没有 `hook.run.failed`。
+- **安装态直调**（入口取自激活 `installPath`，遥测关闭；三个不入库的一次性脚本，共 68 条断言全过）：
+  五入口的对照组都走到目标代码，故障组全部 exit 0、空输出，标记文件证明异常确实被触发；
+  `stop-skill-nudge` 状态目录四情形；guardrails 的 ask / deny / 不命中 / 跨工具 / `context[]` 注入 / 坏配置放行；
+  账本索引的两处修复（ISO 日期、`from` 正则的终止层级），外加一条区分性用例——去年的 ISO 日期按它自己的
+  年份算过期天数，旧实现会把它判成无日期；impeccable 的两条启动分支（`sh` 主路径、`cmd.exe` 回退）
+  都由引擎报出 `gradient-text`。
+- **真实会话探针**：
+  - guardrails 的 **deny**：临时规则 + 哨兵命令，工具结果是 `[guardrails] <理由>`、命令没有执行；
+    删规则后哨兵放行，工作区无残留。第 33 段「`rules[]` 命中只有单元测试覆盖」从此对 deny 不再成立。
+  - impeccable 的 **PostToolUse**：Write 带渐变文字的探针 CSS，工具结果里出现引擎的
+    `PostToolUse:Write hook additional context`（报 `gradient-text`）。引擎给出的命令里带着
+    `impeccable\4.12.1\…\impeccable.cmd`——版本（4.12.1 安装态）和分支（`.cmd` = `cmd.exe` 回退）一并得证。
+    `.impeccable/hook.cache.json` 多出本会话的条目。
+  - 持久 PATH 复核：注册表 User + Machine 共 29 个有效目录，没有任何 `sh` 启动器（第 33 段 m1 的结论成立）。
+
+**环境事实**（做法已进技能，这里只留事实）：
+
+- ZCode 的 `zcode-*.jsonl` **不记 deny，也不记 PostToolUse 钩子的运行**。被拒的那次调用只有其它钩子的放行行、
+  没有 `tool.call.started`；impeccable 回了话也没有 PostToolUse 行。用日志核验钩子时，「零失败」只覆盖放行与
+  失败两类事件。日志落盘有约一分钟的延迟。
+- Mimosa 会把 heredoc 喂给解释器的内联脚本当成「用 Bash 写源码」——正文里带源码文件名就连坐
+  （形态已补进 `mimosa-guarded-edits`）。
+
+**没验证**：Stop 钩子与 compact 重注入在真实会话里没有触发条件，`context[]` 注入要带规则文件开新会话，
+`ask` 会打断用户——这四样只有直调覆盖。`project-guardrails` README「已知限制」里对应的措辞已过时一半，
+并入账本的「审查遗留」行，留到下次动该插件时一起改（要 bump）。
+
+**范围外发现**（不是本仓事项，未入表，已告知用户）：官方插件 jev-decisions 的 MCP server 当天每个会话都
+起不来——`npx -y @jkudish/jev-mcp@0.10.0` 报缓存目录 `%LOCALAPPDATA%\npm-cache\_npx\fa1b8922fa7a57b7`
+缺 `package.json`（目录里只有 `node_modules`）。与本仓四个插件无关。
+
+**账本对账**：🔴「四个插件在 GUI 里更新并开新会话」投影冷层后删除。「审查遗留三条小项」改为四条，
+并入上面那条 README 措辞。无新增行。
+
+**提交**：本段写入时用户没有要求提交；随后用户要求提交，改动分三笔——代码与配套文档 `a81ce02`、
+技能 `fd4f775`、书账（本文件与冷层投影）另起一笔。
+
+**补记1（同日，用户要求修复）**：jev-decisions 的 MCP server 已修好。根因与上面「范围外发现」里写的不同，
+以这里为准——不是单个条目「损坏」，是两份 npm 共用一个 npx 缓存：`D:\Env\nodejs` 自带 10.9.2，
+`AppData\Roaming\npm` 是 11.8.0，两者的 `_npx/<hash>` 是同一个目录。ZCode 启动 MCP 时解析到后一份
+（npm debug 日志首行可证），它在「包已在缓存树里、无需安装」之后仍去读条目顶层的 `package.json` 打
+`_npx` 标记，而旧布局条目没有这个文件，于是 ENOENT，且不自愈（`libnpmexec/lib/index.js` 的
+`PackageJson.load`）。按天统计，日志保留的七天里 jev 每个会话都失败、从未成功。
+
+- **修法**：删 `_npx/fa1b8922fa7a57b7` 这一个条目，用 `AppData\Roaming\npm\npx.cmd`（ZCode 实际调用的那份）
+  预热并做 MCP 握手。首次 4.1 s（触发重装），二次 1.0 s——二次走的才是原先崩的「已安装」路径。两次都拿到
+  `jev-mcp 0.10.0`、11 个 `jev_*` 工具。重建的条目落在同一个 hash 目录，带顶层 `package.json` 与 bin shim。
+- **没做的**：ZCode 在会话创建时连接 MCP，当前会话不会重连。「ZCode 里连上了」要下一个新会话才算数，入账本 ⏳。
+- **使用前提**：`TYPESAFE_API_KEY` 没有配置（`config.json` 与插件数据目录里都没有，只看了键在不在）。
+  server 启动不依赖它，但调用工具时需要——按 jev-mcp 的 README，缺 key 是在调用时报告（未实测）。
+- **同病的旧条目**：`_npx` 下还有 28 个条目没有顶层 `package.json`，没动；清不清由用户定。
+- 排查法沉淀在 `.zcode/skills/npx-mcp-startup-failure/SKILL.md`。
+
+**账本对账**：新增 ⏳「新会话里 jev-decisions 的 MCP 连上」。
