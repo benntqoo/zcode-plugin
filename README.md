@@ -23,7 +23,6 @@
 | [`memory-loop`](plugins/memory-loop/README.md) | 1.1.0 | 机制 · 记忆闭环 | agent 收尾时把值得长期保留的事实写入候选收件箱 → 按需蒸馏进 `MEMORY.md` → 会话开始自动注入 |
 | [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.8 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
 | [`impeccable`](plugins/impeccable/README.md) | 4.12.0 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
-| [`taste-skill`](plugins/taste-skill/README.md) | 2.5.1 | 能力 · 设计 | 上游 [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) 的 ZCode 适配版：反平庸公司站建站方法论 + Stop 完成闸门（GATE: PASS） |
 
 #### skill-forge —— 经验自动沉淀
 
@@ -79,16 +78,8 @@ npx impeccable detect src/
 ```
 
 > 引擎二进制首跑自动下载（校验 checksum）；上游出新版按插件 README 的 re-vendor runbook 跟进。
-
-#### taste-skill —— 反平庸建站（vendor 适配）
-
-上游 111k+ stars 的「让编码智能体有品味」前端 skill：按生意六分类发牌调色板 / 字体配对 / hero 布局，强制真实照片与真实产品 UI，五宽度无头 Chrome 一致性检查 + `gate.mjs` 完成闸门（扣住收尾直到 `GATE: PASS`）。上游零改动 vendor；ZCode 桥为 `/taste-skill` 命令 + 插件级 Stop 钩子（上游写在 skill frontmatter 的 `hooks:` 块会被 ZCode 静默忽略）。
-
-- **命令**：`/taste-skill <brief 或目标>`（description 触发句超出 ZCode 的 250 字符注入窗，自动触发弱化，拿不准就点名）
-- **钩子**：`Stop`（完成闸门；未布防 / 异常 / 他人会话一律放行，不卡死）
-- **要求**：Node 22+；Chrome / Edge / Chromium（闸门要跑无头浏览器）
-
-> **两个设计插件的分工**：建公司站 / landing page → `taste-skill`（从零建，闸门兜底）；审 / 改现有界面（dashboard、组件也含）→ `impeccable`（critique / detect / polish）。应用型 UI（SaaS 后台 / 移动端）的 design-system 选型不在两者范围内，需要时**显式调用**外部选型类技能（如 `ui-ux-pro-max`）——这两件设计能力落地后，此类技能已无自动触发的必要，保留手动入口即可。
+>
+> 应用型 UI（SaaS 后台 / 移动端）的 design-system 选型不在本插件范围内，需要时**显式调用**外部选型类技能（如 `ui-ux-pro-max`）；它没有必要自动触发，保留手动入口即可。
 
 ### 技能（手动安装）
 
@@ -105,7 +96,7 @@ cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # 或 ln -s 软链
 1. ZCode → **Settings → Plugins** → **Create → Add marketplace** → 选本仓库目录（克隆到本地即可）
 2. 市场里对目标插件点 **Install**（默认启用）
 3. **开新会话** —— hook 配置在会话启动时快照，运行中的会话不热加载
-4. **仅 skill-forge 有必做的一步**：把三条铁律追加到 `~/.zcode/AGENTS.md`（可复制全文见 [`plugins/skill-forge/README.md`](plugins/skill-forge/README.md)「安装」第 4 步）。其余四个插件开箱即用——约定注入、工具规则、设计扫描、完成闸门全部由钩子自带，**不要**再往 AGENTS.md 抄一遍（重复写会形成第二个真值源，漂移比缺失更糟）。唯一的可选项是 memory-loop：想让 agent 收尾时更稳定地写事实，可在仓库 `AGENTS.md` 加一行「收尾时用 `/memory-add` 写事实候选」——钩子每个会话也会提示一次，不加照样能用
+4. **仅 skill-forge 有必做的一步**：把三条铁律追加到 `~/.zcode/AGENTS.md`（可复制全文见 [`plugins/skill-forge/README.md`](plugins/skill-forge/README.md)「安装」第 4 步）。其余三个插件开箱即用——约定注入、工具规则、设计扫描全部由钩子自带，**不要**再往 AGENTS.md 抄一遍（重复写会形成第二个真值源，漂移比缺失更糟）。唯一的可选项是 memory-loop：想让 agent 收尾时更稳定地写事实，可在仓库 `AGENTS.md` 加一行「收尾时用 `/memory-add` 写事实候选」——钩子每个会话也会提示一次，不加照样能用
 
 要求：ZCode 桌面版；钩子进程依赖 **Node**；`impeccable` 的设计钩子在 Windows 走 Git Bash 的 `sh`（ZCode 默认 shell 即是）。
 
@@ -155,4 +146,4 @@ ZCode 的系统提示管线不弱，弱的是**可编程性与可移植性**。�
 
 **MIT** —— 见 [LICENSE](LICENSE)。
 
-`impeccable` 插件 vendor 自 [pbakaus/impeccable](https://github.com/pbakaus/impeccable)（**Apache-2.0**，版权属 Paul Bakaus 及贡献者，见 [plugins/impeccable/LICENSE](plugins/impeccable/LICENSE) 与 [NOTICE.md](plugins/impeccable/NOTICE.md)）；`taste-skill` 插件 vendor 自 [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill)（**MIT**，版权属 Leonxlnx，见 [plugins/taste-skill/LICENSE](plugins/taste-skill/LICENSE)）。两者之上的适配层随本仓库以 MIT 分发。
+`impeccable` 插件 vendor 自 [pbakaus/impeccable](https://github.com/pbakaus/impeccable)（**Apache-2.0**，版权属 Paul Bakaus 及贡献者，见 [plugins/impeccable/LICENSE](plugins/impeccable/LICENSE) 与 [NOTICE.md](plugins/impeccable/NOTICE.md)）。其上的适配层随本仓库以 MIT 分发。

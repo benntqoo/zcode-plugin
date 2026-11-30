@@ -18,9 +18,9 @@ ZCode 本地插件市场仓库：`plugins/` 下每个子目录是一个可安装
 - **插件数据目录重装会清空**。放里面的状态必须能从零重建，不能当持久存储。
 - **同一事实不要写两遍**。路径解析逻辑只在钩子模块里定义，命令（`commands/*.md`）一律调钩子导出的
   函数取路径——写进 markdown 就是第二份真源。（`/memory-loop` 命令曾因写死旧路径而静默失效，`2e32ca5` 后由 CLI 入口修复。）
-- **vendored 上游插件零改动**（`impeccable` / `taste-skill` 的 `skills/` 子树）。只动适配层
-  （`hooks.json` / `commands/` / README）。更新走各插件 README 的 re-vendor runbook，更新前先看上游
-  是否动了钩子协议。
+- **vendored 上游插件零改动**（`impeccable` 的 `skills/` 子树）。只动适配层
+  （`hooks.json` / `commands/` / README）。更新走插件 README 的 re-vendor runbook，更新前先看上游
+  是否动了钩子协议或扫描范围（钩子预过滤的否认表不得与上游 `ALLOWED_EXTS` 相交）。
 
 ## 几处必须保持一致的东西
 

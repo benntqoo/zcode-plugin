@@ -23,7 +23,6 @@ The repository root **is itself a ZCode local plugin marketplace**: add this dir
 | [`memory-loop`](plugins/memory-loop/README.md) | 1.1.0 | mechanism · memory | The agent writes durable facts into a candidate inbox at close-out → distill into `MEMORY.md` on demand → re-inject at session start |
 | [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.8 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
 | [`impeccable`](plugins/impeccable/README.md) | 4.12.0 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
-| [`taste-skill`](plugins/taste-skill/README.md) | 2.5.1 | capability · design | ZCode adaptation of upstream [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill): anti-mediocre company-site methodology + Stop completion gate (GATE: PASS) |
 
 #### skill-forge — automatic experience distillation
 
@@ -79,16 +78,8 @@ npx impeccable detect src/
 ```
 
 > The engine binary downloads on first run (checksum-verified). When upstream releases a new version, follow the re-vendor runbook in the plugin README.
-
-#### taste-skill — anti-mediocre site building (vendored adaptation)
-
-The upstream "give coding agents taste" frontend skill (111k+ stars): deals palettes / font pairings / hero layouts by six business categories, mandates real photographs and real product UI, and runs a five-viewport headless-Chrome consistency check plus a `gate.mjs` completion gate (holds session close until `GATE: PASS`). Vendored untouched; the ZCode bridge is a `/taste-skill` command plus a plugin-level Stop hook (the upstream `hooks:` block inside skill frontmatter is silently ignored by ZCode).
-
-- **Command**: `/taste-skill <brief or goal>` (the trigger sentence sits beyond ZCode's 250-char description injection window, so auto-triggering is weak — name it explicitly when unsure)
-- **Hook**: `Stop` (completion gate; always releases when unarmed / errored / another session holds the build — never traps)
-- **Requirements**: Node 22+; Chrome / Edge / Chromium (the gate runs a headless browser)
-
-> **Division of labor between the two design plugins**: building a company site / landing page → `taste-skill` (from scratch, gate-enforced); reviewing / fixing an existing interface (dashboards, components included) → `impeccable` (critique / detect / polish). Design-system selection for app-style UI (SaaS backends, mobile) is out of scope for both — **explicitly call** an external selection skill (e.g. `ui-ux-pro-max`) when needed; with these two design capabilities in place, such skills no longer need auto-triggering — keeping a manual entry is enough.
+>
+> Design-system selection for app-style UI (SaaS backends, mobile) is out of scope for this plugin — **explicitly call** an external selection skill (e.g. `ui-ux-pro-max`) when needed; such a skill does not need auto-triggering, so a manual entry is enough.
 
 ### Skill (manual install)
 
@@ -105,7 +96,7 @@ cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # or symlink
 1. ZCode → **Settings → Plugins** → **Create → Add marketplace** → pick this repository directory (clone it locally)
 2. Click **Install** on the plugins you want (enabled by default)
 3. **Start a new session** — hook configuration is snapshotted at session start; running sessions do not hot-reload
-4. **Only `skill-forge` has a mandatory step**: append the three iron rules to `~/.zcode/AGENTS.md` (copy-paste text in [`plugins/skill-forge/README.md`](plugins/skill-forge/README.md), install step 4). The other four plugins work out of the box — context injection, tool rules, design scanning and the finish gate all come from hooks, so **do not** copy them into AGENTS.md (a duplicated rule is a second source of truth; drift is worse than absence). The one optional extra is memory-loop: to make the agent write facts at close-out more reliably, add a line to the repo's `AGENTS.md` ("write fact candidates with `/memory-add` at close-out") — the hook already puts up a reminder every session, so it works without it
+4. **Only `skill-forge` has a mandatory step**: append the three iron rules to `~/.zcode/AGENTS.md` (copy-paste text in [`plugins/skill-forge/README.md`](plugins/skill-forge/README.md), install step 4). The other three plugins work out of the box — context injection, tool rules and design scanning all come from hooks, so **do not** copy them into AGENTS.md (a duplicated rule is a second source of truth; drift is worse than absence). The one optional extra is memory-loop: to make the agent write facts at close-out more reliably, add a line to the repo's `AGENTS.md` ("write fact candidates with `/memory-add` at close-out") — the hook already puts up a reminder every session, so it works without it
 
 Requirements: ZCode desktop; hook processes need **Node**; `impeccable`'s design hook uses `sh` from Git Bash on Windows (ZCode's default shell).
 
@@ -157,4 +148,4 @@ PRs welcome. The full walkthrough for adding plugins/skills, the hook output pro
 
 **MIT** — see [LICENSE](LICENSE).
 
-The `impeccable` plugin is vendored from [pbakaus/impeccable](https://github.com/pbakaus/impeccable) (**Apache-2.0**, copyright Paul Bakaus and contributors — see [plugins/impeccable/LICENSE](plugins/impeccable/LICENSE) and [NOTICE.md](plugins/impeccable/NOTICE.md)); the `taste-skill` plugin is vendored from [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) (**MIT**, copyright Leonxlnx — see [plugins/taste-skill/LICENSE](plugins/taste-skill/LICENSE)). The adaptation layers on top are MIT, same as this repository.
+The `impeccable` plugin is vendored from [pbakaus/impeccable](https://github.com/pbakaus/impeccable) (**Apache-2.0**, copyright Paul Bakaus and contributors — see [plugins/impeccable/LICENSE](plugins/impeccable/LICENSE) and [NOTICE.md](plugins/impeccable/NOTICE.md)). The adaptation layer on top is MIT, same as this repository.

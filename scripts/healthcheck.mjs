@@ -139,6 +139,13 @@ function checkCache() {
     if (p.marketplace !== "zcode-plugin") continue;
     const cacheDir = p.installPath ?? p.install_path;
     const repoDir = join(ROOT, "plugins", p.name);
+    // 插件从市场移除后，安装态会一直留到用户在 GUI 里卸载；仓库源目录那时已经不在，
+    // 照旧比对会直接抛 ENOENT，把 C–H 一起带走（2026-11-30 移除 taste-skill 时踩到）。
+    if (!existsSync(repoDir)) {
+      hardFails++;
+      console.log(`  ❌ ${p.name}  已安装（${p.version}）但市场里已移除，仓库源 plugins/${p.name} 不存在：Settings → Plugins → Uninstall`);
+      continue;
+    }
     if (!cacheDir || !existsSync(cacheDir)) {
       hardFails++;
       console.log(`  ❌ ${p.name}  installPath 不可解析: ${cacheDir ?? "无"}`);
