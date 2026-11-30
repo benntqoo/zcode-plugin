@@ -4,7 +4,7 @@ description: 把上游多工具 skill/设计系统适配成 ZCode 插件的评�
 when_to_use: 上游项目（如 pbakaus/impeccable 类）只支持 Claude Code/Cursor 等而无 ZCode 通道；决定手动落位、vendor 插件还是上游 PR 时；或拿新上游 skill 与已 vendor 的做体量 / 触发成本对比时。
 metadata:
   author: agent
-  version: 1.2.0
+  version: 1.3.0
 ---
 
 # upstream-skill-port — 跨工具 skill 适配成 ZCode 插件
@@ -96,8 +96,11 @@ ZCode 用户级 priority 高于项目级/插件，静默遮蔽，症状「文件
 
 1. vendor 通用产物整目录；**排除宿主专用件**（impeccable 的 `agents/*.toml` 是 Codex subagent）；
    带走 LICENSE/NOTICE（Apache-2.0 等要求随分发保留）。**SKILL.md 不改动** —— 更新时机械 diff。
-2. 版本号策略：**插件版本 = 上游版本**（更新谱系可读）；plugin.json / marketplace.json / 插件 README /
-   根 README 双语插件表 **四处** + vendored commit 号对齐（与根 AGENTS.md「版本号四处一起动」同义）。
+2. 版本号策略：**插件版本跟随上游**（minor 位对齐，更新谱系可读）；**只动适配层时在上游版本上进 patch 位**
+   （插件 `4.12.1` = 上游 `4.12.0` + 适配层修订；2026-11-30 定 —— 根 AGENTS.md 要求插件目录内任何改动都 bump，
+   而 re-vendor 之间也会改适配层的文档和注释）。上游后来出到同名 patch 版时，插件再进一位。
+   plugin.json / marketplace.json / 插件 README / 根 README 双语插件表 **四处** + vendored commit 号对齐
+   （与根 AGENTS.md「版本号四处一起动」同义）。
 3. 命令路由：ZCode 命令是静态 md，拿不到插件根变量 ⇒ 命令体**只做路由**（指向插件自带的 skill，
    由 skill 的自定位机制解析路径），不要在命令里猜安装缓存路径。
 4. 钩子桥：hook 命令里可用 `${ZCODE_PLUGIN_ROOT}`（本仓库四个插件的 hooks.json 都在用）；宿主差异包在
@@ -112,6 +115,9 @@ ZCode 用户级 priority 高于项目级/插件，静默遮蔽，症状「文件
 
 ## 四、Windows + Git Bash wrapper 三坑（全部实测复现）
 
+> 这三坑是在 **Bash 工具（Git Bash）** 里复现的。真实钩子进程的环境与它不同（PATH 里没有 `sh`），
+> 验证必须进真实会话 —— 见五节首条。
+
 node wrapper spawn 启动器时：
 
 1. **喂给 MSYS sh 的路径必须正斜杠**。反斜杠路径让 bash 启动器 dirname 错位 —— bin 搜索跑到仓库根、
@@ -125,6 +131,22 @@ node wrapper spawn 启动器时：
 
 ## 五、环境陷阱
 
+- **钩子进程的 PATH ≠ Bash 工具的 PATH**（2026-11-30：按持久 PATH 仿真钩子环境实测）：ZCode 直接 spawn `"command": "node"`，
+  PATH 是 app 继承的**持久 PATH**（注册表 Machine + User），不带 Git Bash 的 `usr/bin`。本机持久 PATH 里
+  Git 只有 `D:\Env\Git\cmd`（无 `sh.exe`）⇒ 四节验证过的 `sh` 主路径在真实钩子里 ENOENT，impeccable 实际走
+  `cmd.exe /c impeccable.cmd` 回退（上游注明未在 Windows 实机验证过的那支）。**在 Bash 工具里手跑钩子脚本，
+  验证的是生产走不到的那条路。** 三步实证：
+  1. 查持久 PATH：PowerShell `[Environment]::GetEnvironmentVariable('Path','User')`（再查 `'Machine'`），`where.exe sh`；
+  2. 仿真钩子环境看实际 spawn：把 `$env:Path` 换成上面的持久 PATH，带 `NODE_DEBUG=child_process` 跑钩子脚本、
+     stdin 喂信封，看日志里拉起的是 `sh` 还是 `cmd.exe`；
+  3. 会话内真触发（runbook 第 7 步要这样做）：用 Write 工具在**项目内**被 ignore 的目录（如 `_probe/`）写一个带
+     已知反模式的界面文件（CSS 渐变文字 ⇒ `gradient-text`），工具结果里应出现
+     `PostToolUse:Write hook additional context`；再用引擎状态文件取证（`~/.impeccable/hook-claims/<新 pid>`、
+     项目 `.impeccable/hook.cache.json` 的 mtime）。
+  三个附带坑：探针写在项目外（OS 临时目录）实测不触发 —— 真实 Write 没回上下文，手跑 `impeccable hook` 对那个
+  全新临时项目连对照组 `.css` 都静默（原因未定位，别拿手跑当对照组）；探针文件要用 Write 落盘（Mimosa 拦 Bash
+  直写源码）。
+  引擎回的 ignore 命令是 PowerShell 语法（`& '…\impeccable.cmd' …`），Git Bash 里照抄是语法错误 —— 去掉 `&`、改正斜杠。
 - **发布 CDN 与 github.com 权限不同**：沙箱/CI 常放行 github.com（clone 可用）但拦
   `release-assets.githubusercontent.com`（release 下载必败）。诊断法：`curl -sIL` 跟 302。
   逃生口：`IMPECCABLE_BIN` / 源码 `cargo build --release -p <pkg>`（宽松 `channel = "stable"`
@@ -151,7 +173,7 @@ gh api "repos/<owner>/<repo>/releases?per_page=30" --jq '.[] | .tag_name + "  " 
 # 4) 覆盖重铺（保持排除清单），LICENSE / NOTICE 同步
 # 5) 四处版本号 + vendored commit 对齐
 # 6) 上游动了钩子协议 → 重验 wrapper / hooks.json（三.4、四）；动了扫描范围 → 同步否认表与对照测试
-# 7) 取对应版本的引擎，实跑一次钩子
+# 7) 取对应版本的引擎，在**真实会话**里对一个界面文件实跑一次钩子（五节首条：Git Bash 里手跑验证不到回退路径）
 ```
 
 具体命令以 `plugins/impeccable/README.md` 的 runbook 为准（impeccable 实例），这里不重复。
