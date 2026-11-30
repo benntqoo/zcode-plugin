@@ -13,10 +13,11 @@
 // Any failure exits non-zero like upstream's own hooks — the engine's message is
 // self-explanatory (e.g. first-run engine download).
 //
-// File types the engine never scans end here without waking it (lib/hook-core.mjs):
-// the launcher chain costs about 0.17 s a call, and a session edits far more
-// notes, configs and scripts than markup or styles. Every doubt still reaches
-// the engine.
+// File types the engine skips — and no project config declares — end here without
+// waking it (lib/hook-core.mjs): the launcher chain costs about 0.17 s a call, and
+// a session edits far more notes, configs and scripts than markup or styles. A
+// project may declare any of them under `detector.extensions`; those still reach
+// the engine, as every doubt does.
 //
 // Gotchas baked in (both reproduced on win32 + Git Bash, 2026-11-14):
 // - MSYS sh must receive a forward-slash path: a backslash path makes the

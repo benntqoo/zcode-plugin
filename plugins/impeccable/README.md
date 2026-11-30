@@ -64,14 +64,26 @@
 [reference/hooks.md](skills/impeccable/reference/hooks.md)；`hooks status` 可查看当前生效的 ignore。
 
 **先看文件类型，再决定要不要唤醒引擎。** 决策在 [hooks/lib/hook-core.mjs](hooks/lib/hook-core.mjs)：
-引擎只扫标记、样式与组件文件（外加 `.js` / `.ts`），其余扩展名本来就会跳过，而走一遍
-sh → 启动器 → 引擎的链路本机要约 0.17 s。wrapper 用一张否认表（文档、数据、非界面源码、二进制）
-把这些类型拦在链路之前。否认表**只收引擎永远不会扫的类型**，没列到的一律照旧交给引擎——
-无扩展名、未知扩展名、项目自定义扩展名都算——所以这个过滤器只会多扫，不会漏扫。
+引擎只扫标记、样式与组件文件（外加 `.js` / `.ts`），其余扩展名默认跳过，而走一遍
+sh → 启动器 → 引擎的链路本机要约 0.17 s。wrapper 用一张名单（文档、数据、非界面源码、二进制）
+把这些类型拦在链路之前。没列到的一律照旧交给引擎——无扩展名、未知扩展名都算。
 信封解析不出来、或取不到路径（如 `apply_patch`）时同样照旧启动。取路径的字段与顺序
 （`tool_input.file_path` → `tool_input.path` → 顶层 `file_path`）和引擎一致。
 
-否认表是上游扫描范围的第二份描述，靠对照测试防漂移：`tests/impeccable-hook.test.mjs` 留了一份上游
+**名单上的类型，项目声明过就照常唤醒引擎。** 引擎的 `hook` 动词和 `detect` 一样读项目配置：
+`.impeccable/config.json` 或 `config.local.json` 的 `detector.extensions` 里声明过的扩展名
+（Blade、Twig、ERB、Handlebars 这类模板，或任何别的类型），编辑时照扫。首版（4.12.0–4.12.2）把这张名单
+当成「引擎永远不扫」，项目若把名单上的扩展名（如 `.md`）声明进去，这类文件的编辑一次也不会唤醒引擎。
+
+**声明要放在工作区根。** 引擎只读**项目根**的那两份配置：信封的 `cwd` 所在目录下有 `.git`、`package.json`
+或 `.impeccable` 之一，它就是项目根；否则取被编辑文件之上第一个带这三者之一的目录；都没有才用 `cwd`。
+子目录里的声明不参与，项目根之外的文件也不扫。ZCode 的信封 `cwd` 就是工作区根，所以在真实会话里
+只有根目录 `.impeccable/` 里的声明算数（2026-11-30 实测：声明放在子目录时，wrapper 放行了、引擎也被启动，
+但引擎自己跳过）。wrapper 放行前从被编辑文件所在目录向上读沿途的两份配置——比引擎的范围宽，
+顶多启动一次、由引擎自己跳过，不会漏。引擎 0.1.32 的规则记在 `tests/impeccable-declared-ext.test.mjs`
+的文件头（读上游源码定的，并用引擎自带的审计日志 `IMPECCABLE_HOOK_LOG` 对过），re-vendor 时照它复验。
+
+名单是上游扫描范围的第二份描述，靠对照测试防漂移：`tests/impeccable-hook.test.mjs` 留了一份上游
 `ALLOWED_EXTS`，两者相交即红。**re-vendor 时必须对照上游更新那份副本**（见下方 runbook 第 6 步）。
 
 **退出码**：引擎退出多少，wrapper 就如实传导多少——引擎的报错自带可操作指引（例如首跑要下载引擎）。
@@ -138,7 +150,9 @@ cp /tmp/imp-new/NOTICE.md plugins/impeccable/NOTICE.md
 #    再改本 README 的 vendored 版本与 commit
 #    仅改适配层（没换上游版本）时同样四处 bump：在上游版本上进 patch 位，见上表「来源与版本」
 # 6) 对照上游 crates/hook/src/hook_lib.rs 的 ALLOWED_EXTS，
-#    更新 tests/impeccable-hook.test.mjs 里的副本（否认表与它相交即红）
+#    更新 tests/impeccable-hook.test.mjs 里的副本（名单与它相交即红）；
+#    上游若动了 detector.extensions 的读法，照 tests/impeccable-declared-ext.test.mjs
+#    文件头的实测语义逐条复验（取配置的位置、匹配方式、相对路径的基准）
 # 7) 取对应版本的 engine（见上一节），跑 node --test，再对一个界面文件实跑一次钩子 ——
 #    必须在**真实会话**里触发（用 Edit/Write 改一个项目内的界面文件，看工具结果里有没有钩子上下文）；
 #    在 Git Bash 里手跑 wrapper 走的是 sh 分支，验证不到本机实际使用的回退路径

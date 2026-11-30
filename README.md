@@ -21,8 +21,8 @@
 |---|---|---|---|
 | [`skill-forge`](plugins/skill-forge/README.md) | 1.1.8 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
 | [`memory-loop`](plugins/memory-loop/README.md) | 1.1.1 | 机制 · 记忆闭环 | agent 收尾时把值得长期保留的事实写入候选收件箱 → 按需蒸馏进 `MEMORY.md` → 会话开始自动注入 |
-| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.10 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
-| [`impeccable`](plugins/impeccable/README.md) | 4.12.2 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
+| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.11 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
+| [`impeccable`](plugins/impeccable/README.md) | 4.12.4 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
 
 #### skill-forge —— 经验自动沉淀
 
@@ -66,7 +66,7 @@
 上游 24 个设计动词（`polish` / `critique` / `audit` / `bolder`…）+ 62 条确定性 AI-slop 检测器（Rust 引擎，无需 LLM）+ 自动设计钩子。上游文件零改动，适配层为 wrapper / 命令路由 / 钩子桥。
 
 - **命令**：`/impeccable <verb> [target]`
-- **钩子**：`PostToolUse`（Edit/Write 后自动扫描被改的 UI 文件；文档、数据等引擎不扫的类型不唤醒引擎）
+- **钩子**：`PostToolUse`（Edit/Write 后自动扫描被改的 UI 文件；文档、数据等引擎默认不扫的类型不唤醒引擎——项目在 `detector.extensions` 里声明过的除外）
 - **用法**：
 
 ```bash
@@ -103,7 +103,7 @@ cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # 或 ln -s 软链
 ## 自检与测试
 
 ```bash
-node --test tests/*.test.mjs       # 单元 + 回归：死行判定对齐、python/钩子默认值逐字段相等、三插件项目根标记一致、记忆目录与收件箱、遥测命名、impeccable 钩子的预过滤决策、钩子入口的 fail-open 兜底
+node --test tests/*.test.mjs       # 单元 + 回归：死行判定对齐、python/钩子默认值逐字段相等、三插件项目根标记一致、记忆目录与收件箱、遥测命名、impeccable 钩子的预过滤决策（含项目声明扩展名后照常唤醒）、钩子入口的 fail-open 兜底
 node scripts/healthcheck.mjs       # 八面体检：版本对账 / 安装缓存逐字节 / 规范审计 / 体量闸 / 遥测 / 技能安装态 / 回归测试 / 文档链接
 node scripts/healthcheck.mjs --ci  # CI 模式（跳过依赖本机安装态的面）
 bash plugins/project-guardrails/test/entrypoints.test.sh   # 钩子直调回归（零配置注入 / 阈值合流 / 反向变异）

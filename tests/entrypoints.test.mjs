@@ -87,42 +87,53 @@ test("Python 真源闸对同一夹具报同样的死行数（本机装了 doc-pr
   }
 });
 
-// 已知分叉的守卫（2026-11-30）：`to` 未设时，钩子止于下一个同级标题，python 却读到文件末尾。
-// 这条**不是**要求两侧相等 —— 是把分叉钉住：任一侧改了行为，这里会红，
-// 逼着同步改 entrypoints.mjs 里 sliceRegion 的注释（它如实写着两侧不一致）。
-test("守卫：ledger.to 为空时两侧区间不同 —— 钩子止于同级标题，python 读到文件末尾（本机装了 doc-protocol 才跑）", { skip: !PY || !existsSync(PY_SCRIPT) }, () => {
+// `to` 未设（显式写 "to": null）时两侧必须给同一个区间（2026-11-30 用户拍板：以钩子为准）。
+// 此前这里是一条「分叉守卫」—— python 读到文件末尾、钩子止于下一个同级标题，测试把不一致钉住。
+// 现在 python 也止于同级或更高级标题，这条改成一致性断言：任一侧再变，这里会红。
+// 同一夹具在 bash 套件里对**仓库源**脚本再跑一遍（A21）；这里对账的是**安装态**脚本。
+test("ledger.to 为空时两侧区间一致 —— 都止于下一个同级标题，正文区的表格行不算账本（本机装了 doc-protocol 才跑）", { skip: !PY || !existsSync(PY_SCRIPT) }, () => {
+  // 账本段（区间应当正好是它）与其后的日志段分开写：期望的行数由数组给出，不靠数
+  const ledgerPart = [
+    "## 待办账本",
+    "",
+    "| 状态 | 事项 | 来源段 |",
+    "|---|---|---|",
+    "| 🔴 待办 | 账本里的活行 | 一 |",
+    "| 🔴 待办 | 账本里的死行~~ | 二 |",
+    "",
+  ];
+  const logPart = [
+    "## 2026-11-28(第1段)日志",
+    "",
+    "| 状态 | 事项 |",
+    "|---|---|",
+    "| ✅ 正文区表格里的死行~~ | 三 |",
+    "",
+  ];
   const root = tmpRepo({
     "doc-budget.json": JSON.stringify({ ledger: { path: "handoff.md", from: "## 待办账本", to: null } }),
-    "handoff.md": [
-      "## 待办账本",
-      "",
-      "| 状态 | 事项 | 来源段 |",
-      "|---|---|---|",
-      "| 🔴 待办 | 账本里的活行 | 一 |",
-      "| 🔴 待办 | 账本里的死行~~ | 二 |",
-      "",
-      "## 2026-11-28(第1段)日志",
-      "",
-      "| 状态 | 事项 |",
-      "|---|---|",
-      "| ✅ 正文区表格里的死行~~ | 三 |",
-      "",
-    ].join("\n"),
+    "handoff.md": [...ledgerPart, ...logPart].join("\n"),
   });
   try {
     // 钩子侧：区间止于 `## 2026-…`，只看到账本里的那 1 行死行
     const blocks = buildEntrypointBlocks(root, loadEntrypoints(root).specs).join("\n");
     assert.match(blocks, /活账本 .+\(1 死行\)/);
+    const hookBytes = Number(/活账本 (\d+) B/.exec(blocks)?.[1]); // 夹具很小，fmtSize 输出整数字节
+    assert.ok(Number.isInteger(hookBytes), blocks);
 
-    // python 侧：读到文件末尾，正文区表格里那行也算进去
+    // python 侧：同一个区间、同样的数（钩子的体量块只给字节与死行，两侧就比这两项）
     const r = spawnSync(PY, ["-I", "-X", "utf8", PY_SCRIPT, "--root", root], {
       encoding: "utf-8",
       env: { ...process.env, PYTHONUTF8: "1" },
     });
     const json = JSON.parse(r.stdout);
+    const ledger = json.report.ledger;
     const v = (json.violations ?? []).find((x) => x.code === "ledger.completed_rows");
     assert.ok(v, JSON.stringify(json).slice(0, 300));
-    assert.match(v.message, /2 行/);
+    assert.match(v.message, /1 行/);
+    assert.equal(ledger.completedRows, 1, "死行：只有账本里的那一行");
+    assert.equal(ledger.region.lines, ledgerPart.length, "区间：从 `## 待办账本` 到下一个 `## ` 之前");
+    assert.equal(ledger.bytes, hookBytes, "区间字节两侧相同");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

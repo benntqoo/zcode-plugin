@@ -270,16 +270,33 @@ def count_instructions(lines) -> int:
     return n
 
 
+def _heading_level(s):
+    """`s` 是标题行时返回它的层级（`##` → 2）；不是标题则 None。与钩子的 headingLevel 同语义。"""
+    m = re.match(r"^(#{1,6})\s", s or "")
+    return len(m.group(1)) if m else None
+
+
 def _ledger_region(lines, spec):
-    """返回 (start, end, 说明)。end 为开区间。"""
+    """返回 (start, end)。end 为开区间（不含）。
+
+    终止条件与钩子 entrypoints.mjs 的 sliceRegion 同语义（用户 2026-11-30 拍板「以钩子为准」；
+    此前这里没有 `to` 时一直读到文件末尾，钩子却止于下一个同级标题，同一份账本两侧报的数不一样）：
+      - 配了 `to` → 只用 `to` 终止；
+      - 没配 `to` → 止于 start 之后第一个**同级或更高级**的标题。层级取自 `from` 自身：
+        写成字面量标题（`## 待办账本`）看它的 `#` 数，写成正则（`^## 待办账本`）看命中那一行；
+        都取不到时任意标题即止。
+    不是「任意标题」：账本的表格常挂在 `### 子分组` 之下，按任意标题截断会读不到它。
+    """
     from_re = spec.get("from")
     to_re = spec.get("to")
     start = 0
+    from_hit = False
     if from_re:
         pat = re.compile(from_re)
         for i, ln in enumerate(lines):
             if pat.search(ln):
                 start = i
+                from_hit = True
                 break
     else:
         for i, ln in enumerate(lines):
@@ -291,6 +308,15 @@ def _ledger_region(lines, spec):
         pat = re.compile(to_re)
         for i in range(start + 1, len(lines)):
             if pat.search(lines[i]):
+                end = i
+                break
+    else:
+        lvl = _heading_level(from_re)
+        if lvl is None and from_re and from_hit:
+            lvl = _heading_level(lines[start])
+        stop = re.compile(r"^#{1,%d}\s" % lvl) if lvl else _HEADING
+        for i in range(start + 1, len(lines)):
+            if stop.match(lines[i]):
                 end = i
                 break
     return start, end

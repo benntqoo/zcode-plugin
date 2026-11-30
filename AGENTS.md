@@ -19,8 +19,9 @@ ZCode 本地插件市场仓库：`plugins/` 下每个子目录是一个可安装
 - **同一事实不要写两遍**。路径解析逻辑只在钩子模块里定义，命令（`commands/*.md`）一律调钩子导出的
   函数取路径——写进 markdown 就是第二份真源。（`/memory-loop` 命令曾因写死旧路径而静默失效，`2e32ca5` 后由 CLI 入口修复。）
 - **vendored 上游插件零改动**（`impeccable` 的 `skills/` 子树）。只动适配层
-  （`hooks.json` / `commands/` / README）。更新走插件 README 的 re-vendor runbook，更新前先看上游
-  是否动了钩子协议或扫描范围（钩子预过滤的否认表不得与上游 `ALLOWED_EXTS` 相交）。
+  （`hooks.json` / `hooks/` / `commands/` / README）。更新走插件 README 的 re-vendor runbook，更新前先看上游
+  是否动了钩子协议或扫描范围（钩子预过滤的否认表不得与上游 `ALLOWED_EXTS` 相交；名单上的类型项目可经
+  `detector.extensions` 声明，wrapper 放行前先查它——引擎的实测语义在 `tests/impeccable-declared-ext.test.mjs` 文件头）。
 
 ## 几处必须保持一致的东西
 

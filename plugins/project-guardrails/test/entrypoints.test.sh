@@ -299,6 +299,56 @@ MD
   chk "A20f 显式 ledger.path 优先（读另一本，死行 0）" "$(pyv5 "o['ledger']['completedRows']")" "0"
   chk "A20g 显式 ledger.path 不影响补记节跟随" "$(pyv5 "o['addenda'].get('exists', 'checked')")" "checked"
   chk "A20h 钩子同样读显式指定的那一本" "$(run "$DP3_W" | ctx_of | grep -c 'docs/LEDGER2.md:')" "1"
+
+  # A21（独立 fixture dp4）：ledger.to 显式为 null 时，两侧给同一个区间。
+  #     2026-11-30 用户拍板「以钩子为准」：止于 start 之后第一个**同级或更高级**的标题 —— `### 子分组`
+  #     之下的表格行仍算账本（按「任意标题」截断会读不到它），下一个 `## ` 之后的日志段不算。
+  #     此前 python 读到文件末尾（同一夹具报 死行 2 / 数据行 4 / 15 行），这条对它必红。
+  DP4="$BASE_U/dp4"; DP4_W="$BASE_W/dp4"
+  rmp "$DP4"
+  mkdir -p "$DP4/.zcode" "$DP4/.agents"
+  cat >"$DP4/.agents/HANDOFF.md" <<'MD'
+# handoff dp4
+
+## 待办账本
+
+| 状态 | 事项 |
+|---|---|
+| 🔴 待办 | 账本里的活行 |
+| ~~🔴 待办~~ | 账本里的死行 |
+
+### 子分组
+
+| 状态 | 事项 |
+|---|---|
+| 🔴 待办 | 挂在子标题下的活行 |
+
+## 2026-11-30(第3段)日志 — 结果
+
+| 状态 | 事项 |
+|---|---|
+| ~~🔴 待办~~ | 日志段表格里的死行 |
+MD
+  printf '%s' '{"ledger":{"path":".agents/HANDOFF.md","from":"^## 待办账本","to":null}}' >"$DP4/doc-budget.json"
+  PYJ6="$("$PY" "$BUDGET_PY" --root "$DP4_W" --quiet 2>/dev/null)"
+  pyv6() { printf '%s' "$PYJ6" | "$PY" -c "import json,sys;o=json.load(sys.stdin)['report'];print($1)"; }
+  CTX21="$(run "$DP4_W" | ctx_of)"
+  hook21() { printf '%s' "$CTX21" | grep -o "$1" | head -n 1; }
+  chk "A21 Python：to 为 null → 止于同级标题（死行 1，日志段那行不算）" "$(pyv6 "o['ledger']['completedRows']")" "1"
+  chk "A21b Python：区间行数（从 `## 待办账本` 到下一个 `## ` 之前）" "$(pyv6 "o['ledger']['region']['lines']")" "13"
+  # 两侧可比的量是钩子体量块给出的两项：区间字节与死行
+  chk "A21c 两侧区间字节一致" "$(hook21 '活账本 [0-9]* B' | grep -o '[0-9]*')" "$(pyv6 "o['ledger']['bytes']")"
+  chk "A21d 两侧死行一致" "$(hook21 '[0-9]* 死行')" "1 死行"
+  # `### 子分组` 不截断：把 to 指到它才止（7 行），null 时读到 13 行
+  printf '%s' '{"ledger":{"path":".agents/HANDOFF.md","from":"^## 待办账本","to":"^### "}}' >"$DP4/doc-budget.json"
+  chk "A21e 对照：to 指到 `###` 才会在子分组处止（7 行）" "$("$PY" "$BUDGET_PY" --root "$DP4_W" --quiet 2>/dev/null | "$PY" -c "import json,sys;print(json.load(sys.stdin)['report']['ledger']['region']['lines'])")" "7"
+  # null 与「显式指向下一个同级标题」等价
+  printf '%s' '{"ledger":{"path":".agents/HANDOFF.md","from":"^## 待办账本","to":"^## 2026"}}' >"$DP4/doc-budget.json"
+  PYJ7="$("$PY" "$BUDGET_PY" --root "$DP4_W" --quiet 2>/dev/null)"
+  pyv7() { printf '%s' "$PYJ7" | "$PY" -c "import json,sys;o=json.load(sys.stdin)['report'];print($1)"; }
+  chk "A21f 显式 to 指向下一个同级标题：死行与 null 时相同" "$(pyv7 "o['ledger']['completedRows']")" "1"
+  chk "A21g （同上）区间行数与 null 时相同" "$(pyv7 "o['ledger']['region']['lines']")" "13"
+  rmp "$DP4/doc-budget.json"
 fi
 
 # ---------------------------------------------------------------- B 组（反向变异，全红才算过）
