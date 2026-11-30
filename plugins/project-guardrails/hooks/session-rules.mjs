@@ -9,12 +9,13 @@
 //   本插件      = 项目级增量规则（只在这个项目里生效）
 // 两者叠加，互不冲突：additionalContext 是累积的，permissionDecision 取最严。
 
-import { readStdinAsync, field, emitContext, emitPass } from "./lib/io.mjs";
+import { readStdinAsync, field, emitContext, emitPass, emitFailOpen } from "./lib/io.mjs";
 import { resolveProject } from "./lib/project.mjs";
 import { loadGuardrails } from "./lib/guard.mjs";
 
 // 整段包在 try/catch 里（与 session-entrypoints.mjs 同构）：任何意外抛错都退化为放行（空输出 + exit 0）。
 // 没有这层时库函数一抛错，进程就以 exit 1 结束，当次注入直接丢失（tests/hook-fail-open.test.mjs）。
+// 兜底走 emitFailOpen 而不是 emitPass：遥测里记成 fail_open 并带错误摘要，否则它与「真放行」分不出来。
 try {
   const payload = await readStdinAsync();
 
@@ -29,6 +30,6 @@ try {
 
   const body = g.context.map((s) => `- ${s.trim()}`).join("\n");
   emitContext("SessionStart", `[guardrails] 本项目约定（${g.path}）:\n${body}`);
-} catch {
-  emitPass(); // fail-open：读配置出错绝不阻塞会话
+} catch (err) {
+  emitFailOpen(err); // fail-open：读配置出错绝不阻塞会话；遥测里留一笔
 }

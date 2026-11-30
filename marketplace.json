@@ -7,21 +7,21 @@
   "plugins": [
     {
       "name": "skill-forge",
-      "version": "1.1.8",
+      "version": "1.1.9",
       "description": "Auto-distill reusable skills after multi-step tasks, and keep the skill library fresh and within budget.",
       "source": "./plugins/skill-forge",
       "category": "productivity"
     },
     {
       "name": "memory-loop",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "description": "Close the memory loop: the agent writes fact candidates at close-out (/memory-add), you distill them into MEMORY.md on demand (/memory-loop), and SessionStart re-injects the distilled memory.",
       "source": "./plugins/memory-loop",
       "category": "productivity"
     },
     {
       "name": "project-guardrails",
-      "version": "1.1.11",
+      "version": "1.1.12",
       "description": "Per-project guardrails on a user-level plugin. Zero-config by default: a repo with a handoff ledger carrier gets the ledger index + doc-size budget injected at SessionStart (convention over configuration). Declare `context`, tool rules and `entrypoints` in <repo>/.agents/guardrails.json (fallback .zcode/) to override or to turn it off.",
       "source": "./plugins/project-guardrails",
       "category": "productivity"

@@ -11,11 +11,12 @@
 //
 // 整段包在 try/catch 里：任何意外抛错（如收件箱目录在读的当口被 clear-inbox 删掉）都退化为
 // 放行（空输出 + exit 0）。没有这层时进程以 exit 1 结束，当次注入整体丢失
-// （tests/hook-fail-open.test.mjs）。
+// （tests/hook-fail-open.test.mjs）。兜底走 emitFailOpen 而不是 emitPass：遥测里记成 fail_open 并带错误摘要，
+// 否则它与「真放行」分不出来。
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { readStdinAsync, field, emitContext, emitPass } from "./lib/io.mjs";
+import { readStdinAsync, field, emitContext, emitPass, emitFailOpen } from "./lib/io.mjs";
 import { resolveProject } from "./lib/project.mjs";
 import { listInbox } from "./lib/store.mjs";
 
@@ -67,6 +68,6 @@ try {
 
   parts.push(ADD_HINT);
   emitContext("SessionStart", parts.join("\n\n"));
-} catch {
-  emitPass(); // fail-open：记忆注入失败绝不阻塞会话
+} catch (err) {
+  emitFailOpen(err); // fail-open：记忆注入失败绝不阻塞会话；遥测里留一笔
 }

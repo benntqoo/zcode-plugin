@@ -40,9 +40,10 @@ zcode-plugin/                          ← 市场源根目录
         └── references/                长内容（模板、实证）
 ```
 
-> 钩子脚本一律用 **`.mjs`** 后缀（skill-forge 的两个钩子是建仓时写的 `.js`，属历史遗留，别照抄）。
-> 插件目录里没有 `package.json`，`.js` 能否被当成 ESM
-> 取决于 Node ≥ 22.7 的模块自动探测 —— `.mjs` 是显式的，不依赖 Node 版本。
+> 钩子脚本一律用 **`.mjs`** 后缀。插件目录里没有 `package.json`，`.js` 能不能被当成 ESM
+> 取决于 Node 的模块自动探测 —— `.mjs` 是显式的，不依赖 Node 版本。（skill-forge 的两个钩子曾是建仓时写的
+> `.js`，2026-11-30 改掉了。）`tests/esm-suffix.test.mjs` 守着三件事：`hooks/` 下不留 `.js`、`hooks.json`
+> 登记的脚本都存在且是 `.mjs`、入口在关掉模块探测时照常启动 —— 改钩子文件名时它会拦住「忘了改 hooks.json」。
 
 ## 新增一个插件
 
@@ -127,7 +128,9 @@ zcode-plugin/                          ← 市场源根目录
 - 引用插件自身资源用 `${ZCODE_PLUGIN_ROOT}`；插件**自带** `lib/`，
   不要 import 用户级 `~/.zcode/hooks/lib/`（用户改自己的库会把插件搞坏）。
   钩子的 stdin / stdout 走自带的 `hooks/lib/io.*`（三个自研插件各一份同语义拷贝），它顺带记一行遥测到
-  `~/.zcode/hooks/plugin-telemetry.jsonl`（`PLUGIN_TELEMETRY=off` 关闭；测试里必须关）
+  `~/.zcode/hooks/plugin-telemetry.jsonl`（`PLUGIN_TELEMETRY=off` 关闭）。测试别往生产文件里写 ——
+  要么关掉，要么像 `tests/hook-fail-open.test.mjs` 那样把钩子进程的 `HOME` / `USERPROFILE` 指到临时目录
+  （遥测目录是从 home 推出来的）
 - 支持的 7 个事件：`SessionStart` / `UserPromptSubmit` / `PreToolUse` / `PermissionRequest` /
   `PostToolUse` / `PostToolUseFailure` / `Stop`
 
@@ -139,9 +142,11 @@ zcode-plugin/                          ← 市场源根目录
 - 注入上下文 → `{ hookSpecificOutput: { hookEventName, additionalContext } }`
 - Stop 拦截并让模型继续 → `{ decision: "block", reason }`
 - **放行 → 空输出 + exit 0**，不要显式写 allow（会覆盖其他钩子的决策）
-- **入口脚本整段包在顶层 `try/catch` 里，兜底走放行**：裸露的顶层 `await` 一旦抛错，进程以 exit 1 结束，
-  当次注入或规则判定直接丢失。`tests/hook-fail-open.test.mjs` 用 `--import` 注入故障逐个守着
-  （五个入口脚本现在都是这个形状）；新写的入口一律照 `session-entrypoints.mjs` 包上
+- **入口脚本整段包在顶层 `try/catch` 里，兜底走 `emitFailOpen(err)`**（不是 `emitPass()`）：裸露的顶层 `await`
+  一旦抛错，进程以 exit 1 结束，当次注入或规则判定直接丢失。兜底同样是空输出 + exit 0，但遥测里记成
+  `fail_open` 并带错误摘要 —— 包了兜底之后 ZCode 日志里不再有这个进程的条目，不留这一笔就和「真放行」
+  分不出来。`tests/hook-fail-open.test.mjs` 用 `--import` 注入故障逐个守着（六个入口脚本现在都是这个形状）；
+  新写的入口一律照 `session-entrypoints.mjs` 包上
 - stdin payload 是 **snake_case 与 camelCase 双写**，取值两种都要试
 - **插件全局生效**：一套钩子在所有工作区跑，钩子里**不能写死路径**，一律从 payload 的 `cwd` 现算
 

@@ -276,7 +276,23 @@ def _heading_level(s):
     return len(m.group(1)) if m else None
 
 
-def _ledger_region(lines, spec):
+def _line_matcher(pattern, label: str, warnings: list):
+    """把 `from` / `to` 变成行匹配函数，与钩子的 makeMatcher 同语义：先当正则；编译不过就回退成
+    字面量前缀匹配。钩子回退时不出声，这里记一条 warning —— 闸的输出本来就是给人读的诊断，
+    配置写错了要看得见（2026-11-30 之前这里直接 re.compile 抛错，整个闸崩掉、没有任何报告）。"""
+    try:
+        pat = re.compile(pattern)
+    except re.error as e:
+        warnings.append({
+            "code": f"ledger.{label}_not_regex",
+            "object": "ledger",
+            "message": f"ledger.{label} 不是合法正则（{e.msg}），已按字面量前缀匹配：{pattern!r}",
+        })
+        return lambda line: line.startswith(pattern)
+    return pat.search
+
+
+def _ledger_region(lines, spec, warnings=None):
     """返回 (start, end)。end 为开区间（不含）。
 
     终止条件与钩子 entrypoints.mjs 的 sliceRegion 同语义（用户 2026-11-30 拍板「以钩子为准」；
@@ -286,28 +302,50 @@ def _ledger_region(lines, spec):
         写成字面量标题（`## 待办账本`）看它的 `#` 数，写成正则（`^## 待办账本`）看命中那一行；
         都取不到时任意标题即止。
     不是「任意标题」：账本的表格常挂在 `### 子分组` 之下，按任意标题截断会读不到它。
+    `from` / `to` 不是合法正则时两侧都回退成字面量前缀匹配（_line_matcher）。
+    显式写了 `from` 却一行都没命中 → 空区间 `(0, 0)`：`to` 也写了一行都不命中，是**明确声明账本区为空**
+    （不提示）；只有 `from` 不命中（`to` 命中、或没写）也按空区间处理，但记一条 warning —— 那多半是写错了
+    （见函数体内注释）。
     """
     from_re = spec.get("from")
     to_re = spec.get("to")
+    if warnings is None:
+        warnings = []
+    match_from = _line_matcher(from_re, "from", warnings) if from_re else None
+    match_to = _line_matcher(to_re, "to", warnings) if to_re else None
     start = 0
-    from_hit = False
-    if from_re:
-        pat = re.compile(from_re)
+    if match_from is not None:
+        from_hit = False
         for i, ln in enumerate(lines):
-            if pat.search(ln):
+            if match_from(ln):
                 start = i
                 from_hit = True
                 break
+        if not from_hit:
+            # 显式写了 from 却一行都没命中 ⇒ 空区间（2026-11-30）。协议里「不采用账本表的仓库用 from / to
+            # 圈定空区间」说的就是这种写法；此前 from 不到从头算、to 不到到文件尾，两侧都退化成全文区间
+            # （OpenScriptWriter 实证：整份叙事型交接文档被当成账本数）。
+            # to 也一行都不命中 = 明确声明「账本区为空」，不提示；to 命中、或没写，却找不到 from —— 多半是
+            # 写错了，留一条 warning：不留痕就是让拼错的正则静默关掉账本检查。
+            # 与钩子 entrypoints.mjs 的 sliceRegion(emptyWhenFromMisses) 同语义（钩子两种情况都给空区间）。
+            declared_empty = match_to is not None and not any(match_to(ln) for ln in lines)
+            if not declared_empty:
+                warnings.append({
+                    "code": "ledger.from_not_found",
+                    "object": "ledger",
+                    "message": (f"ledger.from 一行都没命中（{from_re!r}），账本区按空区间处理；"
+                                "to 命中了、或没有写 —— 不像是刻意留空，请核对 from 的正则"),
+                })
+            return 0, 0
     else:
         for i, ln in enumerate(lines):
             if re.match(r"^##\s", ln):
                 start = i
                 break
     end = len(lines)
-    if to_re:
-        pat = re.compile(to_re)
+    if match_to is not None:
         for i in range(start + 1, len(lines)):
-            if pat.search(lines[i]):
+            if match_to(lines[i]):
                 end = i
                 break
     else:
@@ -338,7 +376,7 @@ def check_ledger(root: str, spec) -> tuple[list, list, dict]:
     if info is None:
         return violations, warnings, {"exists": False, "path": spec["path"]}
     text, _size, lines = info
-    s, e = _ledger_region(lines, spec)
+    s, e = _ledger_region(lines, spec, warnings)
     region = lines[s:e]
     region_bytes = _bytes("\n".join(region))
     rows = list(_iter_table_rows(region))
@@ -517,6 +555,32 @@ def _handoff_path(documents):
     return None
 
 
+def _merge_documents(cfg: dict) -> dict:
+    """仓库写的 documents 是完整清单（没写的 id 不检查）；清单里带 id 的条目与默认里同 id 的条目做
+    字段合并：默认为底、仓库覆盖。返回新的 dict，不改入参。
+
+    为什么合并（2026-11-30）：此前是整列表替换。仓库只写 [{"id": "handoff", "path": "docs/HANDOFF.md"}]
+    挪一下交接文档的位置，maxLines / maxBytes / required 就全丢了 —— 体量检查与「缺席 = 红」被静默关掉，
+    闸 exit 0 而什么都没检。与钩子 entrypoints.mjs 的 mergeDocuments 同语义。
+    """
+    docs = cfg.get("documents")
+    if not isinstance(docs, list):
+        return cfg
+    defaults = {
+        d["id"]: d
+        for d in DEFAULTS.get("documents", [])
+        if isinstance(d, dict) and "id" in d
+    }
+    merged = []
+    for entry in docs:
+        if isinstance(entry, dict):
+            base = defaults.get(entry["id"]) if "id" in entry else None
+            merged.append({**base, **entry} if base is not None else dict(entry))
+        else:
+            merged.append(entry)
+    return {**cfg, "documents": merged}
+
+
 def _resolve_derived_paths(cfg: dict) -> dict:
     """派生三节里未显式指定 path 的，改成交接文档的路径。
 
@@ -538,7 +602,7 @@ def _resolve_derived_paths(cfg: dict) -> dict:
 def run(root: str, cfg: dict) -> dict:
     V, W = [], []
     rep: dict = {"root": root}
-    cfg = _resolve_derived_paths(cfg or {})
+    cfg = _resolve_derived_paths(_merge_documents(cfg or {}))
     for fn, key in (
         (check_documents, "documents"),
         (check_ledger, "ledger"),

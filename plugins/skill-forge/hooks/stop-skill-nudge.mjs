@@ -1,4 +1,4 @@
-// Hook — stop-skill-nudge.js  (Stop, 无 matcher)
+// Hook — stop-skill-nudge.mjs  (Stop, 无 matcher)
 //
 // 作用：每轮结束时判断「本轮值不值得沉淀成 skill，而 agent 又没沉淀」。
 // 命中则用 decision:block 推模型继续一轮，让它写 skill 或说明为何不写。
@@ -13,13 +13,14 @@
 //
 // 整段包在 try/catch 里（与 project-guardrails 的 session-entrypoints.mjs 同构）：任何意外抛错都
 // 退化为放行（空输出 + exit 0）。没有这层时进程以 exit 1 结束，日志里留一条 hook.run.failed
-// （tests/hook-fail-open.test.mjs）。
+// （tests/hook-fail-open.test.mjs）。兜底走 emitFailOpen 而不是 emitPass：遥测里记成 fail_open 并带错误摘要，
+// 否则它与「真放行」分不出来。
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { dirname, isAbsolute, join, resolve } from "path";
 import { tmpdir } from "os";
-import { readStdinAsync, field, emitPass, emitBlockStop } from "./lib/io.js";
-import { resolveSkillTarget } from "./lib/project.js";
+import { readStdinAsync, field, emitPass, emitBlockStop, emitFailOpen } from "./lib/io.mjs";
+import { resolveSkillTarget } from "./lib/project.mjs";
 
 try {
   const payload = await readStdinAsync();
@@ -127,8 +128,8 @@ try {
       "不要因为被催就硬写低质量 skill —— 每条都占每轮注入的预算。",
     ].join("\n")
   );
-} catch {
-  emitPass(); // fail-open：提醒发不出去就算了，绝不阻塞会话收尾
+} catch (err) {
+  emitFailOpen(err); // fail-open：提醒发不出去就算了，绝不阻塞会话收尾；遥测里留一笔
 }
 
 /**

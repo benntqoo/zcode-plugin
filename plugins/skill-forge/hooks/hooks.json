@@ -8,7 +8,7 @@
           {
             "type": "process",
             "command": "node",
-            "args": ["${ZCODE_PLUGIN_ROOT}/hooks/session-skill-rules.js"],
+            "args": ["${ZCODE_PLUGIN_ROOT}/hooks/session-skill-rules.mjs"],
             "timeoutMs": 5000
           }
         ]
@@ -20,7 +20,7 @@
           {
             "type": "process",
             "command": "node",
-            "args": ["${ZCODE_PLUGIN_ROOT}/hooks/stop-skill-nudge.js"],
+            "args": ["${ZCODE_PLUGIN_ROOT}/hooks/stop-skill-nudge.mjs"],
             "timeoutMs": 8000
           }
         ]

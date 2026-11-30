@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { findProjectRoot, normPath, resolveSkillTarget } from "../plugins/skill-forge/hooks/lib/project.js";
+import { findProjectRoot, normPath, resolveSkillTarget } from "../plugins/skill-forge/hooks/lib/project.mjs";
 import { findProjectRoot as mlFind } from "../plugins/memory-loop/hooks/lib/project.mjs";
 import { findProjectRoot as pgFind } from "../plugins/project-guardrails/hooks/lib/project.mjs";
 

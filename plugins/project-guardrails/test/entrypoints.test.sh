@@ -349,6 +349,126 @@ MD
   chk "A21f 显式 to 指向下一个同级标题：死行与 null 时相同" "$(pyv7 "o['ledger']['completedRows']")" "1"
   chk "A21g （同上）区间行数与 null 时相同" "$(pyv7 "o['ledger']['region']['lines']")" "13"
   rmp "$DP4/doc-budget.json"
+
+  # A22（独立 fixture dp5）：ledger.from / to 不是合法正则时两侧同语义 —— 都回退成字面量前缀匹配。
+  #     此前钩子回退、python 闸 re.compile 直接抛错（exit 1、没有任何 JSON 报告），2026-11-30 对齐；
+  #     闸另记一条 warning（回退要留痕）。夹具只留账本一项检查，免得别的检查报红把这条盖住。
+  DP5="$BASE_U/dp5"; DP5_W="$BASE_W/dp5"
+  rmp "$DP5"
+  mkdir -p "$DP5/.zcode" "$DP5/.agents"
+  cat >"$DP5/.agents/HANDOFF.md" <<'MD'
+# handoff dp5
+
+## 待办账本(未闭合
+
+| 状态 | 事项 |
+|---|---|
+| 🔴 待办 | 活行甲 |
+| 🔴 待办 | 活行乙 |
+
+## 2026-11-30(第4段)日志 — 结果
+
+正文。
+MD
+  BUDGET5='{"documents":[{"id":"handoff","path":".agents/HANDOFF.md","required":true}],"addenda":{"enabled":false},"segmentHeader":{"enabled":false},"archive":{"enabled":false},"ledger":%s}'
+  printf "$BUDGET5" '{"from":"## 待办账本(未闭合","to":null}' >"$DP5/doc-budget.json"
+  "$PY" "$BUDGET_PY" --root "$DP5_W" --quiet >"$BASE_U/py5.json" 2>/dev/null
+  chk "A22 Python：from 不是合法正则 → 不再崩（exit 0）" "$?" "0"
+  pyv8() { "$PY" -c "import json,sys;o=json.load(open(sys.argv[1],encoding='utf-8'));print($1)" "$BASE_U/py5.json"; }
+  chk "A22b Python：回退留痕（warning ledger.from_not_regex）" "$(pyv8 "','.join(w['code'] for w in o['warnings'])")" "ledger.from_not_regex"
+  chk "A22c Python：区间 = 字面量命中的标题到下一个 `## ` 之前（7 行）" "$(pyv8 "o['report']['ledger']['region']['lines']")" "7"
+  CTX22="$(run "$DP5_W" | ctx_of)"
+  chk "A22d 两侧区间字节一致（钩子回退字面量，与闸同一个区间）" \
+    "$(printf '%s' "$CTX22" | grep -o '活账本 [0-9]* B' | grep -o '[0-9]*')" "$(pyv8 "o['report']['ledger']['bytes']")"
+  # to 也非法：字面量匹配不到任何行 ⇒ 两侧都读到文件末尾
+  printf "$BUDGET5" '{"from":"^## 待办账本","to":"(坏"}' >"$DP5/doc-budget.json"
+  "$PY" "$BUDGET_PY" --root "$DP5_W" --quiet >"$BASE_U/py5.json" 2>/dev/null
+  chk "A22e Python：to 不是合法正则 → 不再崩（exit 0）" "$?" "0"
+  chk "A22f Python：回退留痕（warning ledger.to_not_regex）" "$(pyv8 "','.join(w['code'] for w in o['warnings'])")" "ledger.to_not_regex"
+  CTX22B="$(run "$DP5_W" | ctx_of)"
+  chk "A22g 两侧区间字节一致（都读到文件末尾）" \
+    "$(printf '%s' "$CTX22B" | grep -o '活账本 [0-9]* B' | grep -o '[0-9]*')" "$(pyv8 "o['report']['ledger']['bytes']")"
+  rmp "$DP5/doc-budget.json"
+  rmp "$BASE_U/py5.json"
+
+  # A23（独立 fixture dp6）：doc-budget.json 的 documents 按 id 合并。
+  #     此前是整列表替换：仓库只写 [{id, path}] 挪一下交接文档的位置，maxLines / maxBytes / required 就全丢了 ——
+  #     体量检查与「缺席 = 红」被静默关掉、闸 exit 0。2026-11-30 改成默认为底、仓库覆盖
+  #     （钩子 mergeDocuments ↔ 闸 _merge_documents）；没写的 id 仍不检查。
+  DP6="$BASE_U/dp6"; DP6_W="$BASE_W/dp6"
+  rmp "$DP6"
+  mkdir -p "$DP6/.zcode" "$DP6/.agents"
+  # 夹具带一个正常的账本节：否则闸找不到首个二级标题、把整个文件当账本，账本节的超限会混进 exit code
+  {
+    printf '# handoff dp6\n\n## 待办账本\n\n| 状态 | 事项 | 来源段 | 备注 |\n|---|---|---|---|\n| 🔴 待办 | 一件事 | 一 | — |\n\n## 2026-11-30(第1段)某段 — 结果\n\n'
+    for i in $(seq 1 2400); do echo "正文行 $i"; done
+  } >"$DP6/.agents/HANDOFF.md"
+  printf '%s' '{"documents":[{"id":"handoff","path":".agents/HANDOFF.md"}]}' >"$DP6/doc-budget.json"
+  "$PY" "$BUDGET_PY" --root "$DP6_W" --quiet >"$BASE_U/py6.json" 2>/dev/null
+  chk "A23 Python：只写 id / path，仍按默认行数上限判超限（exit 1，此前阈值丢失、exit 0）" "$?" "1"
+  pyv9() { "$PY" -c "import json,sys;o=json.load(open(sys.argv[1],encoding='utf-8'));print($1)" "$BASE_U/py6.json"; }
+  chk "A23b Python：违规恰好只有 handoff.lines，上限 = 默认的 2000" "$(pyv9 "[(v['code'],v['limit']) for v in o['violations']]")" "[('handoff.lines', 2000)]"
+  CTX23="$(run "$DP6_W" | ctx_of)"
+  chk "A23c 钩子：体量块按默认行数上限标「超」" "$(printf '%s' "$CTX23" | grep -o 'HANDOFF [0-9]* 行/[0-9]* KB(超)' | wc -l | tr -d ' ')" "1"
+  # 仓库显式写的阈值优先
+  printf '%s' '{"documents":[{"id":"handoff","path":".agents/HANDOFF.md","maxLines":5000}]}' >"$DP6/doc-budget.json"
+  "$PY" "$BUDGET_PY" --root "$DP6_W" --quiet >"$BASE_U/py6.json" 2>/dev/null
+  chk "A23d Python：显式写的 maxLines 优先（5000 ⇒ 不超，exit 0）" "$?" "0"
+  chk "A23e 钩子：显式阈值同样生效（不再标「超」）" "$(run "$DP6_W" | ctx_of | grep -c 'KB(超)')" "0"
+  # required 也从默认补回：文件缺失是红，不是静默
+  printf '%s' '{"documents":[{"id":"handoff","path":".agents/HANDOFF.md"}]}' >"$DP6/doc-budget.json"
+  rmp "$DP6/.agents/HANDOFF.md"
+  "$PY" "$BUDGET_PY" --root "$DP6_W" --quiet >"$BASE_U/py6.json" 2>/dev/null
+  chk "A23f Python：只写 id / path 时交接文档缺失仍报红（required 从默认补回，此前静默）" "$(pyv9 "[v['code'] for v in o['violations'] if v['object']=='handoff']")" "['handoff.missing']"
+  rmp "$DP6/doc-budget.json"
+  rmp "$BASE_U/py6.json"
+
+  # A24（独立 fixture dp7）：显式 ledger.from 一行都没命中 ⇒ 账本区为空（2026-11-30）。
+  #     协议写着「不采用账本表的仓库用 from / to 圈定空区间」，但实现上 from 不到从头算、to 不到到文件尾，
+  #     两侧都退化成全文区间（OpenScriptWriter 实证）。现在两侧都给空区间；闸记一条 warning 留痕。
+  #     from 缺省、以及表格块「显式 from 没命中 → 从文件头」的既有行为不动。
+  DP7="$BASE_U/dp7"; DP7_W="$BASE_W/dp7"
+  rmp "$DP7"
+  mkdir -p "$DP7/.zcode" "$DP7/.agents"   # .agents：A24g 的 guardrails.json 写在这里
+  cat >"$DP7/HANDOFF.md" <<'MD'
+# HANDOFF
+
+| 状态 | 事项 |
+|---|---|
+| 🔴 待办 | 开头的一行 |
+
+## 一、状态
+
+正文。
+MD
+  BUDGET7='{"documents":[{"id":"handoff","path":"HANDOFF.md"}],"addenda":{"enabled":false},"segmentHeader":{"enabled":false},"archive":{"enabled":false},"ledger":%s}'
+  printf "$BUDGET7" '{"from":"^#WWWNOMATCH","to":"^#WWWNOMATCH","maxBytes":999999999}' >"$DP7/doc-budget.json"
+  "$PY" "$BUDGET_PY" --root "$DP7_W" --quiet >"$BASE_U/py7.json" 2>/dev/null
+  chk "A24 Python：显式 from 没命中 → 账本区为空、exit 0（此前是全文）" "$?" "0"
+  pyv10() { "$PY" -c "import json,sys;o=json.load(open(sys.argv[1],encoding='utf-8'));print($1)" "$BASE_U/py7.json"; }
+  chk "A24b Python：账本区 0 行 / 0 B" "$(pyv10 "(o['report']['ledger']['region']['lines'], o['report']['ledger']['bytes'])")" "(0, 0)"
+  chk "A24c Python：from / to 都没命中 = 明确声明账本区为空，不提示" "$(pyv10 "[w['code'] for w in o['warnings']]")" "[]"
+  CTX24="$(run "$DP7_W" | ctx_of)"
+  chk "A24d 钩子：体量块仍列出文档体量" "$(yn has "$CTX24" '体量：HANDOFF ')" "yes"
+  chk "A24e 钩子：不再列出「活账本」（此前把全文当账本）" "$(yn hasnt "$CTX24" '活账本')" "yes"
+  # 只有 from 找不到（to 没写 / to 命中）：也按空区间处理，但留一条 warning —— 多半是写错了
+  printf "$BUDGET7" '{"from":"^#WWWNOMATCH","to":null}' >"$DP7/doc-budget.json"
+  "$PY" "$BUDGET_PY" --root "$DP7_W" --quiet >"$BASE_U/py7.json" 2>/dev/null
+  chk "A24h Python：只有 from 没命中、to 没写 → 空区间 + warning" "$(pyv10 "(o['report']['ledger']['region']['lines'], [w['code'] for w in o['warnings']])")" "(0, ['ledger.from_not_found'])"
+  printf "$BUDGET7" '{"from":"^#WWWNOMATCH","to":"^## 一、"}' >"$DP7/doc-budget.json"
+  "$PY" "$BUDGET_PY" --root "$DP7_W" --quiet >"$BASE_U/py7.json" 2>/dev/null
+  chk "A24i Python：只有 from 没命中、to 命中 → 空区间 + warning" "$(pyv10 "(o['report']['ledger']['region']['lines'], [w['code'] for w in o['warnings']])")" "(0, ['ledger.from_not_found'])"
+  # 守卫：from 缺省（首个二级标题到文件尾）—— 行为不变
+  printf "$BUDGET7" '{}' >"$DP7/doc-budget.json"
+  "$PY" "$BUDGET_PY" --root "$DP7_W" --quiet >"$BASE_U/py7.json" 2>/dev/null
+  chk "A24f 守卫：from 缺省时账本区照常（二级标题起到文件尾，4 行）、无 warning" "$(pyv10 "(o['report']['ledger']['region']['lines'], [w['code'] for w in o['warnings']])")" "(4, [])"
+  # 守卫：表格块走另一个调用方 —— 显式 from 没命中仍从文件头读。
+  # 规则文件直接写进 dp7：套件的 set_rules 写的是共享夹具根，会改写后面 B 组用的那份
+  printf '%s' '{"version":1,"entrypoints":[{"id":"t","label":"账本","file":"HANDOFF.md","kind":"markdown-table","from":"^#WWWNOMATCH","statuses":["🔴","🟡","⏳"]}]}' >"$DP7/.agents/guardrails.json"
+  chk "A24g 守卫：表格块对「显式 from 没命中」仍从文件头读（行为不变）" "$(yn has "$(run "$DP7_W" | ctx_of)" '开头的一行')" "yes"
+  rmp "$DP7/.agents/guardrails.json"
+  rmp "$DP7/doc-budget.json"
+  rmp "$BASE_U/py7.json"
 fi
 
 # ---------------------------------------------------------------- B 组（反向变异，全红才算过）

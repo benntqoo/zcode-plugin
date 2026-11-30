@@ -139,6 +139,61 @@ test("ledger.to 为空时两侧区间一致 —— 都止于下一个同级标�
   }
 });
 
+// `from` / `to` 写成非法正则时两侧同语义（2026-11-30）：钩子的 makeMatcher 回退成字面量前缀匹配、照常注入，
+// python 此前 re.compile 直接抛错、整个闸崩掉（exit 1、没有 JSON 报告）。现在闸同样回退，并留一条 warning。
+test("ledger.from 不是合法正则时两侧一致 —— 都回退成字面量前缀匹配，闸不崩并留一条 warning（本机装了 doc-protocol 才跑）", { skip: !PY || !existsSync(PY_SCRIPT) }, () => {
+  // 夹具只留账本一项检查：交接文档指到夹具位置，其余三节显式关掉 ——
+  // 否则「文档缺失」「段头不合规」会让闸 exit 1，把真正要验的东西盖住（第一版就是这么红的）。
+  const budget = (ledger) => ({
+    documents: [{ id: "handoff", path: "handoff.md", required: true }],
+    addenda: { enabled: false },
+    segmentHeader: { enabled: false },
+    archive: { enabled: false },
+    ledger,
+  });
+  const run = (ledger, handoff) => {
+    const root = tmpRepo({ "doc-budget.json": JSON.stringify(budget(ledger)), "handoff.md": handoff });
+    try {
+      const blocks = buildEntrypointBlocks(root, loadEntrypoints(root).specs).join("\n");
+      const r = spawnSync(PY, ["-I", "-X", "utf8", PY_SCRIPT, "--root", root], {
+        encoding: "utf-8",
+        env: { ...process.env, PYTHONUTF8: "1" },
+      });
+      return { blocks, hookBytes: Number(/活账本 (\d+) B/.exec(blocks)?.[1]), status: r.status, stdout: r.stdout, stderr: r.stderr };
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+  const BAD_FROM = "## 待办账本(未闭合";
+
+  // ① from 非法：字面量能命中标题，区间止于下一个同级标题
+  const ledgerPart = [
+    "## 待办账本(未闭合",
+    "",
+    "| 状态 | 事项 | 来源段 |",
+    "|---|---|---|",
+    "| 🔴 待办 | 活行甲 | 一 |",
+    "| 🔴 待办 | 活行乙 | 二 |",
+    "",
+  ];
+  const first = run({ from: BAD_FROM, to: null }, [...ledgerPart, "## 2026-11-30(第9段)日志", "", "正文。", ""].join("\n"));
+  assert.ok(Number.isInteger(first.hookBytes), first.blocks);
+  assert.equal(first.status, 0, `闸不该崩、也不该有别的原因报红：\n${first.stderr}`);
+  const json = JSON.parse(first.stdout); // 修前这里是空的：闸崩了没有任何报告
+  assert.deepEqual(json.violations, []);
+  assert.deepEqual(json.warnings.map((w) => w.code), ["ledger.from_not_regex"], "回退要留痕");
+  assert.equal(json.report.ledger.region.lines, ledgerPart.length, "区间与钩子相同：字面量命中的标题到下一个 `## ` 之前");
+  assert.equal(json.report.ledger.bytes, first.hookBytes, "区间字节两侧相同");
+
+  // ② to 非法：字面量匹配不到任何行 ⇒ 两侧都读到文件末尾
+  const second = run({ from: "^## 待办账本", to: "(坏" }, ["## 待办账本", "", "| 状态 | 事项 |", "|---|---|", "| 🟡 挂起 | 活行 |", ""].join("\n"));
+  assert.ok(Number.isInteger(second.hookBytes), second.blocks);
+  assert.equal(second.status, 0, `闸不该崩：\n${second.stderr}`);
+  const json2 = JSON.parse(second.stdout);
+  assert.deepEqual(json2.warnings.map((w) => w.code), ["ledger.to_not_regex"]);
+  assert.equal(json2.report.ledger.bytes, second.hookBytes, "区间字节两侧相同");
+});
+
 test("表头与分隔行不算数据行；✅ 行静默丢弃不计入无状态", () => {
   const root = tmpRepo({
     "doc-budget.json": JSON.stringify({ ledger: { path: "handoff.md", from: "^## 待办账本" } }),
@@ -346,8 +401,9 @@ test("端到端：ledger.from 写成正则且 to 为空 → 挂在 ### 下的账
 // 钩子的零配置注入也不生效。
 
 const MOVED = "docs/HANDOFF.md";
-// 覆盖 documents 是整列表替换：照真实写法保留默认阈值、只改路径（只写 id/path 会把阈值一起丢掉）
-const MOVED_DOC = { ...BUDGET_DEFAULTS.documents[0], path: MOVED, required: true };
+// 只写 id / path —— 挪交接文档位置时最自然的写法。阈值与 required 由合并从默认补回（2026-11-30 起；
+// 此前是整列表替换，这样写会把它们丢掉，所以老用例只能把默认值原样抄一遍）
+const MOVED_DOC = { id: "handoff", path: MOVED };
 const MOVED_BUDGET = (extra = {}) => JSON.stringify({ documents: [MOVED_DOC], ...extra });
 
 test("loadBudgetConfig：只声明 documents 的 handoff 路径 → ledger.path 跟过去（缺省 / null / 空串都算没指定）", () => {
@@ -421,4 +477,202 @@ test("跨侧：同一夹具下 Python 三检都落在交接文档上，死行数
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+// doc-budget.json 的 documents 按 id 合并（2026-11-30）。
+// 此前是整列表替换：仓库只写 [{ id, path }] 挪交接文档的位置，maxLines / maxBytes / required 就全丢了 ——
+// 体量检查与「缺席 = 红」被静默关掉。现在清单里带 id 的条目与默认里同 id 的条目做字段合并（默认为底、
+// 仓库覆盖）；没写的 id 不检查（仓库写的是完整清单，这一点与此前一致）。
+
+const DEFAULT_HANDOFF = BUDGET_DEFAULTS.documents.find((d) => d.id === "handoff");
+
+test("loadBudgetConfig：documents 按 id 合并 —— 只写 id / path 不再丢阈值", () => {
+  const root = tmpRepo({
+    "doc-budget.json": JSON.stringify({ documents: [{ id: "handoff", path: "docs/HANDOFF.md" }] }),
+  });
+  const cfg = loadBudgetConfig(root);
+  const handoff = cfg.documents.find((d) => d.id === "handoff");
+  assert.equal(handoff.path, "docs/HANDOFF.md", "仓库写的路径生效");
+  assert.equal(handoff.maxLines, DEFAULT_HANDOFF.maxLines, "行数上限从默认补回");
+  assert.equal(handoff.maxBytes, DEFAULT_HANDOFF.maxBytes, "字节上限从默认补回");
+  // required 不在这里断言：钩子的默认条目不带它（钩子只显示体量、不判缺席），补回与否见下面那条跨侧用例
+  assert.ok(!cfg.documents.some((d) => d.id === "instructions"), "没写的 id 不检查（完整清单，与此前一致）");
+  assert.equal(cfg.ledger.path, "docs/HANDOFF.md", "派生节仍跟着交接文档");
+});
+
+test("loadBudgetConfig：仓库显式写的字段优先；默认里没有的 id 原样保留；默认表不被污染", () => {
+  const root = tmpRepo({
+    "doc-budget.json": JSON.stringify({
+      documents: [
+        { id: "handoff", path: "docs/HANDOFF.md", maxLines: 100, required: "warn" },
+        { id: "extra", path: "NOTES.md", maxBytes: 10 },
+        "not-an-object",
+      ],
+    }),
+  });
+  const [handoff, extra, junk] = loadBudgetConfig(root).documents;
+  assert.equal(handoff.maxLines, 100, "显式写的行数上限优先");
+  assert.equal(handoff.required, "warn", "仓库写的字段原样保留 —— 哪怕默认条目里没有这个字段");
+  assert.equal(handoff.maxBytes, DEFAULT_HANDOFF.maxBytes, "没写的字段仍是默认");
+  assert.deepEqual(extra, { id: "extra", path: "NOTES.md", maxBytes: 10 }, "默认里没有的 id：原样保留");
+  assert.equal(junk, "not-an-object", "不是对象的条目原样保留（由下游各自跳过）");
+  assert.equal(DEFAULT_HANDOFF.maxLines, 2000, "默认表没被这次合并改动");
+  assert.equal(DEFAULT_HANDOFF.path, ".agents/HANDOFF.md");
+});
+
+test("loadBudgetConfig：空数组与非数组仍回退默认（既有行为不变）", () => {
+  for (const documents of [[], "nope", null]) {
+    const root = tmpRepo({ "doc-budget.json": JSON.stringify({ documents }) });
+    assert.equal(loadBudgetConfig(root).documents, BUDGET_DEFAULTS.documents, JSON.stringify(documents));
+  }
+});
+
+test("跨侧：只声明 documents 的 id / path，两侧都按默认阈值判超限、按默认 required 判缺席（本机装了 doc-protocol 才跑）", { skip: !PY || !existsSync(PY_SCRIPT) }, () => {
+  // 夹具带一个正常的账本节：否则闸找不到首个二级标题、把整个文件当账本，账本节的超限会混进来
+  const body = [
+    "# handoff",
+    "",
+    "## 待办账本",
+    "",
+    "| 状态 | 事项 | 来源段 | 备注 |",
+    "|---|---|---|---|",
+    "| 🔴 待办 | 一件事 | 一 | — |",
+    "",
+    "## 2026-11-30(第1段)某段 — 结果",
+    "",
+    ...Array(2400).fill((_, i) => `正文行 ${i + 1}`),
+    "",
+  ];
+  const budget = JSON.stringify({ documents: [{ id: "handoff", path: "docs/HANDOFF.md" }] });
+  const root = tmpRepo({ "doc-budget.json": budget, "docs/HANDOFF.md": body.join("\n") });
+  const run = (dir) => spawnSync(PY, ["-I", "-X", "utf8", PY_SCRIPT, "--root", dir], {
+    encoding: "utf-8",
+    env: { ...process.env, PYTHONUTF8: "1" },
+  });
+  try {
+    const blocks = buildEntrypointBlocks(root, loadEntrypoints(root).specs).join("\n");
+    assert.match(blocks, /HANDOFF \d+ 行\/\d+ KB\(超\)/, "钩子：按默认行数上限判超限");
+
+    const json = JSON.parse(run(root).stdout);
+    assert.deepEqual(
+      json.violations.map((x) => [x.code, x.limit]),
+      [["handoff.lines", DEFAULT_HANDOFF.maxLines]],
+      "闸：违规恰好是「交接文档超默认行数上限」—— 修前阈值丢失，这里是一张空表、exit 0",
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+
+  // 文件不在：required 从默认补回 ⇒ 缺席是红，不是静默
+  const missing = tmpRepo({ "doc-budget.json": budget });
+  try {
+    const json = JSON.parse(run(missing).stdout);
+    assert.ok(json.violations.some((x) => x.code === "handoff.missing"), "闸：交接文档缺失应报红");
+  } finally {
+    rmSync(missing, { recursive: true, force: true });
+  }
+});
+
+// 显式写的 ledger.from 一行都没命中 ⇒ 账本区为空（2026-11-30）。
+// 协议一直写着「不采用账本表的仓库用 from / to 圈定空区间」，但实现上 from 不到从头算、to 不到到文件尾，
+// 两边都匹配不到时两侧都退化成**全文**区间 —— OpenScriptWriter 就是这样配的：闸把整份叙事型交接文档当账本数，
+// 开场注入里多出一句「活账本 … (N 死行)」。现在两侧都给出空区间；闸另记一条 warning —— `from` 写错了和
+// 有意不要账本在配置上长得一样，不留痕就等于让拼错的正则静默关掉账本检查。
+// from 缺省、以及表格块（entrypoints 的 markdown-table）的既有行为都不动。
+
+// 叙事型交接文档：文件头附近有一个带状态符号的表格行，后面才是第一个二级标题
+const NARRATIVE = [
+  "# HANDOFF",
+  "",
+  "| 状态 | 事项 |",
+  "|---|---|",
+  "| 🔴 待办 | 开头的一行 |",
+  "",
+  "## 一、状态",
+  "",
+  "正文。",
+  "",
+];
+const budgetFor = (ledger) =>
+  JSON.stringify({ documents: [{ id: "handoff", path: "handoff.md" }], addenda: { enabled: false }, segmentHeader: { enabled: false }, archive: { enabled: false }, ledger });
+const budgetBlock = (root) => {
+  const blocks = buildEntrypointBlocks(root, loadEntrypoints(root).specs).join("\n");
+  const at = blocks.indexOf("[entrypoints] 体量");
+  return at >= 0 ? blocks.slice(at) : "";
+};
+
+test("账本区：显式 from 一行都没命中 → 体量块不再列出「活账本」（此前把全文当账本）", () => {
+  const root = tmpRepo({ "doc-budget.json": budgetFor({ from: "^#WWWNOMATCH", to: "^#WWWNOMATCH", maxBytes: 999999999 }), "handoff.md": NARRATIVE.join("\n") });
+  try {
+    const block = budgetBlock(root);
+    assert.match(block, /handoff \d+ 行\/\d+ B/i, "文档体量照常列出");
+    assert.doesNotMatch(block, /活账本/, `账本区为空，不该再有「活账本」一项：${block}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("守卫：from 缺省、或 from 命中时账本区不变；表格块「显式 from 没命中 → 从文件头」的既有行为不变", () => {
+  const cases = [
+    ["from 缺省", budgetFor({})],
+    ["from 命中", budgetFor({ from: "^## 一、", to: null })],
+  ];
+  for (const [name, budget] of cases) {
+    const root = tmpRepo({ "doc-budget.json": budget, "handoff.md": NARRATIVE.join("\n") });
+    try {
+      const block = budgetBlock(root);
+      assert.match(block, /活账本 \d+ B/, `${name}：账本区照常`);
+      assert.doesNotMatch(block, /死行/, `${name}：开头那个表格行在账本区之外，不该被当成账本行`);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  // 表格块走的是另一个调用方：显式 from 没命中时仍从文件头读（sliceRegion 的既有退化），本次不动
+  const root = tmpRepo({ "handoff.md": NARRATIVE.join("\n") });
+  try {
+    const [table] = buildEntrypointBlocks(root, [
+      { id: "t", label: "账本", file: "handoff.md", kind: "markdown-table", from: "^#WWWNOMATCH", statuses: ["🔴", "🟡", "⏳"] },
+    ]);
+    assert.match(table ?? "", /开头的一行/, "表格块：from 没命中 → 从文件头读，行为不变");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("跨侧：显式 from 一行都没命中，闸的账本区为空；只有 from 找不到时另记一条 warning（本机装了 doc-protocol 才跑）", { skip: !PY || !existsSync(PY_SCRIPT) }, () => {
+  const run = (budget) => {
+    const root = tmpRepo({ "doc-budget.json": budget, "handoff.md": NARRATIVE.join("\n") });
+    try {
+      const r = spawnSync(PY, ["-I", "-X", "utf8", PY_SCRIPT, "--root", root], { encoding: "utf-8", env: { ...process.env, PYTHONUTF8: "1" } });
+      return { status: r.status, json: JSON.parse(r.stdout), stderr: r.stderr };
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+  const empty = (r, name) => {
+    assert.equal(r.status, 0, `${name}：${r.stderr}`);
+    assert.deepEqual(r.json.violations, [], name);
+    assert.equal(r.json.report.ledger.region.lines, 0, `${name}：账本区应为空，实际 ${r.json.report.ledger.region.lines} 行（修前是全文）`);
+    assert.equal(r.json.report.ledger.bytes, 0, name);
+  };
+
+  // from / to 都一行不命中 = 明确声明账本区为空：不提示
+  const declared = run(budgetFor({ from: "^#WWWNOMATCH", to: "^#WWWNOMATCH" }));
+  empty(declared, "from / to 都没命中");
+  assert.deepEqual(declared.json.warnings, [], "明确声明不提示");
+
+  // 只有 from 不命中（to 没写、或 to 命中）：也按空区间处理，但留一条 warning —— 多半是写错了
+  for (const [name, ledger] of [
+    ["to 没写", { from: "^#WWWNOMATCH", to: null }],
+    ["to 命中", { from: "^#WWWNOMATCH", to: "^## 一、" }],
+  ]) {
+    const r = run(budgetFor(ledger));
+    empty(r, name);
+    assert.deepEqual(r.json.warnings.map((w) => w.code), ["ledger.from_not_found"], `${name}：留痕`);
+  }
+
+  const dflt = run(budgetFor({}));
+  assert.ok(dflt.json.report.ledger.region.lines > 0, "from 缺省：首个二级标题到文件尾，行为不变");
+  assert.deepEqual(dflt.json.warnings, []);
 });

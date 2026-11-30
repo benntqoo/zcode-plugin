@@ -85,7 +85,7 @@ export function telemetryPluginName(modulePath) {
   return basename(dir);
 }
 
-function recordTelemetry(outcome, event) {
+function recordTelemetry(outcome, event, error) {
   try {
     if (process.env.PLUGIN_TELEMETRY === "off" || process.env.CI) return;
     // 路径零输入面：目录是常量（无 env 覆盖）+ resolve 归一 + dirname 包含性校验
@@ -107,6 +107,7 @@ function recordTelemetry(outcome, event) {
         event: event ?? null,
         outcome,
         ms: Date.now() - T0,
+        ...(error ? { error } : {}), // 只有兜底放行带：出了什么事
       }) + "\n",
     );
   } catch {}
@@ -118,6 +119,43 @@ function recordTelemetry(outcome, event) {
  */
 export function emitPass() {
   recordTelemetry("pass");
+  process.exit(0);
+}
+
+/**
+ * 错误摘要：名字 + 消息 + 抛出位置，整体不超过 300 字符。
+ * 抛出位置只给「文件名:行:列」，不带目录路径；消息正文是抛错方给的，原样保留。
+ * 不是 Error、没有 stack 时就给能给的。这个函数自己绝不抛。
+ */
+export function errorSummary(err) {
+  try {
+    const name = err && err.name ? String(err.name) : "Error";
+    const msg = err && err.message !== undefined ? String(err.message) : String(err);
+    let where = "";
+    // stack 的第二行起形如「    at fn (file:///…/x.mjs:12:5)」或「    at file:///…/x.mjs:12:5」
+    for (const line of (typeof err?.stack === "string" ? err.stack.split("\n") : []).slice(1, 4)) {
+      const m = /\(?[\w.-]+:\d+:\d+\)?$/.exec(line.trim());
+      if (m) {
+        where = " at " + m[0].replace(/^\(/, "").replace(/\)$/, "");
+        break;
+      }
+    }
+    const head = `${name}: ${msg}`;
+    const room = 300 - where.length;
+    return (head.length > room ? `${head.slice(0, room - 1)}…` : head) + where;
+  } catch {
+    return "unknown error";
+  }
+}
+
+/**
+ * 入口顶层 catch 里的放行：库函数意外抛错，当次的输出或判定丢了。
+ * 与 emitPass 一样是空输出 + exit 0（绝不阻塞会话），但遥测里记成 fail_open 并带错误摘要 ——
+ * 包了兜底之后进程不再 exit 1，ZCode 日志里没有它的条目；不留这一笔，它与「真放行」就分不出来。
+ * 这个函数自己绝不能再抛：连错误摘要都取不到也照常放行。
+ */
+export function emitFailOpen(err) {
+  recordTelemetry("fail_open", null, errorSummary(err));
   process.exit(0);
 }
 

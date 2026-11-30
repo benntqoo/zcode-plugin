@@ -8,13 +8,13 @@
 // 输出：hookSpecificOutput.permissionDecision = "deny" | "ask"。
 // 多方决策合并规则是 deny > ask > 其它；「放行」= 空输出，绝不显式发 allow。
 
-import { readStdinAsync, field, emitPermission, emitPass } from "./lib/io.mjs";
+import { readStdinAsync, field, emitPermission, emitPass, emitFailOpen } from "./lib/io.mjs";
 import { resolveProject } from "./lib/project.mjs";
 import { evaluate, loadGuardrails, matchText } from "./lib/guard.mjs";
 
 // 整段包在 try/catch 里（与 session-entrypoints.mjs 同构）：任何意外抛错都退化为放行（空输出 + exit 0）。
 // 规则读不出来就是「没有意见」—— 与 fail-open 的设计一致，绝不因为读配置出错而拦住工具调用
-// （tests/hook-fail-open.test.mjs）。
+// （tests/hook-fail-open.test.mjs）。兜底走 emitFailOpen 而不是 emitPass：遥测里记成 fail_open 并带错误摘要。
 try {
   const payload = await readStdinAsync();
 
@@ -38,6 +38,6 @@ try {
   if (!hit) emitPass(); // 没命中任何规则 → 放行
 
   emitPermission(hit.action, `[guardrails] ${hit.reason}`);
-} catch {
-  emitPass(); // fail-open：读规则出错绝不阻塞会话
+} catch (err) {
+  emitFailOpen(err); // fail-open：读规则出错绝不阻塞会话；遥测里留一笔
 }

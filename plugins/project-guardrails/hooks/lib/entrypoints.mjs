@@ -184,9 +184,28 @@ export function loadBudgetConfig(root, rel = "doc-budget.json") {
 
   const out = { ...BUDGET_DEFAULTS, ...parsed };
   if (!Array.isArray(out.documents) || out.documents.length === 0) out.documents = BUDGET_DEFAULTS.documents;
+  else out.documents = mergeDocuments(out.documents, BUDGET_DEFAULTS.documents);
   if (!out.ledger || typeof out.ledger !== "object" || Array.isArray(out.ledger)) out.ledger = BUDGET_DEFAULTS.ledger;
   else out.ledger = { ...BUDGET_DEFAULTS.ledger, ...out.ledger };
   return resolveDerivedPaths(out);
+}
+
+/**
+ * 仓库写的 documents 是完整清单（没写的 id 不检查）；清单里带 id 的条目与默认里同 id 的条目做
+ * 字段合并：默认为底、仓库覆盖。返回新数组与新对象，不改入参。
+ *
+ * 为什么合并（2026-11-30）：此前是整列表替换。仓库只写 `[{ "id": "handoff", "path": "docs/HANDOFF.md" }]`
+ * 挪一下交接文档的位置，maxLines / maxBytes / required 就全丢了 —— 体量检查与「缺席 = 红」被静默关掉，
+ * 闸 exit 0 而什么都没检（HANDOFF 第 29 段那类假绿的另一个入口）。
+ * 与 python 闸的 `_merge_documents` 同语义（tests/entrypoints.test.mjs 与 bash 套件 A23 对账）。
+ */
+export function mergeDocuments(list, defaults) {
+  const base = Array.isArray(defaults) ? defaults : [];
+  return list.map((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return entry;
+    const d = entry.id === undefined ? null : base.find((x) => x && typeof x === "object" && x.id === entry.id);
+    return d ? { ...d, ...entry } : { ...entry };
+  });
 }
 
 /**
@@ -354,6 +373,12 @@ function sliceRegion(lines, spec, opts = {}) {
     const idx = lines.findIndex((l) => H2_RE.test(l));
     start = idx >= 0 ? idx : 0;
   }
+
+  // 显式写了 from 却一行都没命中：按调用方的约定处理。表格块沿用「从文件头读」的退化；
+  // 账本区（opts.emptyWhenFromMisses）要的是**空区间** —— 协议里「不采用账本表的仓库用 from / to 圈定空区间」
+  // 说的就是这种写法，而此前 from 不到从头算、to 不到到文件尾，两侧都退化成全文区间（2026-11-30，
+  // OpenScriptWriter 实证：整份叙事型交接文档被当成账本数）。与 python 的 `_ledger_region` 同语义。
+  if (opts.emptyWhenFromMisses && matchFrom && !fromHit) return { start, end: start };
 
   // 终止层级取自 `from` 自身：字面量标题看 pattern。`from` 写成正则时 pattern 里没有 `## `，
   // 改看**命中的那一行** —— 否则层级取不到，会退化成「任意标题即止」，挂在 `###` 子分组下的
@@ -598,7 +623,10 @@ function buildBudgetBlock(root, spec) {
       const { start, end } = sliceRegion(
         lines,
         { from: led.from ?? null, to: led.to ?? null },
-        { fromIsSecondLevelHeading: true }, // 账本：from 缺省 = 第一个二级标题（与脚本一致）
+        {
+          fromIsSecondLevelHeading: true, // 账本：from 缺省 = 第一个二级标题（与脚本一致）
+          emptyWhenFromMisses: true, // 显式 from 一行都没命中 = 空区间（协议「用 from / to 圈定空区间」）
+        },
       );
       let dead = 0;
       let regionBytes = 0;
@@ -609,12 +637,15 @@ function buildBudgetBlock(root, spec) {
         const line = lines[i];
         if (ROW_RE.test(line) && !SEP_RE.test(line) && isCompletedRow(line)) dead += 1;
       }
-      // 死行是**硬违规**，不能因为「没超字节预算」就不报 —— 它单独出现时也要显示。
-      const tail = [];
-      const over = overLabel(regionBytes, led.maxBytes);
-      if (over) tail.push(over);
-      if (dead > 0) tail.push(`${dead} 死行`);
-      parts.push(`活账本 ${fmtSize(regionBytes)}${tail.length ? `(${tail.join(", ")})` : ""}`);
+      // 账本区为空（仓库显式不要账本表）就不列这一项；此前这里会把整份文件当成账本报出来
+      if (end > start) {
+        // 死行是**硬违规**，不能因为「没超字节预算」就不报 —— 它单独出现时也要显示。
+        const tail = [];
+        const over = overLabel(regionBytes, led.maxBytes);
+        if (over) tail.push(over);
+        if (dead > 0) tail.push(`${dead} 死行`);
+        parts.push(`活账本 ${fmtSize(regionBytes)}${tail.length ? `(${tail.join(", ")})` : ""}`);
+      }
     }
   }
 

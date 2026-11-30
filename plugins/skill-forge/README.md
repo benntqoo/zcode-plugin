@@ -19,14 +19,16 @@
         │   └── skill-audit.md      /skill-audit — 体检 skill 库
         └── hooks/
             ├── hooks.json          SessionStart(compact|clear) + Stop
-            ├── session-skill-rules.js  压缩后重新注入三铁律
-            ├── stop-skill-nudge.js     兜底：该沉淀却没沉淀时推一次
+            ├── session-skill-rules.mjs  压缩后重新注入三铁律
+            ├── stop-skill-nudge.mjs     兜底：该沉淀却没沉淀时推一次
             └── lib/
-                ├── io.js           自带的 hook I/O 库（不依赖用户 hooks/lib）
-                └── project.js      解析「本项目」的 skill 落点（含 home 保护）
+                ├── io.mjs          自带的 hook I/O 库（不依赖用户 hooks/lib）
+                └── project.mjs     解析「本项目」的 skill 落点（含 home 保护）
 ```
 
-> 这两个钩子是建仓时写的 `.js`，属历史遗留；新写的钩子脚本一律用 `.mjs`（见 [CONTRIBUTING](../../CONTRIBUTING.md)）。
+> 钩子脚本一律用 `.mjs`。插件目录里没有 `package.json`，`.js` 能不能被当成 ESM 取决于 Node 22.7 起的模块语法探测 ——
+> 这两个钩子原本是 `.js`，在更低的 Node 上以 exit 1 失败、静默失效；2026-11-30 改成 `.mjs`，不再依赖 Node 版本
+> （仓库 `tests/esm-suffix.test.mjs` 守着）。新写钩子见 [CONTRIBUTING](../../CONTRIBUTING.md)。
 
 ## 三条铁律
 
@@ -45,7 +47,7 @@
 | 三条铁律（规则） | `~/.zcode/AGENTS.md` | 所有工作区 —— 每个项目都具备沉淀能力 |
 | 产出的 SKILL.md | `<repo>/.zcode/skills/<name>/` | 只有当前项目 —— 随 git 走，不污染全局库 |
 
-两个钩子都从 payload 的 `cwd` 现算落点（`lib/project.js`），因为**插件本身是全局安装的**，同一个钩子会在任何工作区触发，路径写死就会错。
+两个钩子都从 payload 的 `cwd` 现算落点（`lib/project.mjs`），因为**插件本身是全局安装的**，同一个钩子会在任何工作区触发，路径写死就会错。
 
 **三条必须知道的 ZCode 规则**（出自官方 `zcode-configuration-guide`）：
 
@@ -158,7 +160,7 @@ cat "${ZCODE_PLUGIN_DATA:-$TEMP/skill-forge}/nudge-state.json"
 | 项 | 说明 |
 |---|---|
 | Stop 钩子不做静默沉淀 | `decision:block` 会让模型多跑一轮，用户要等、token 要烧。所以每 session 最多推 1 次 |
-| 两个入口都有顶层兜底 | 库函数意外抛错也退化为放行（空输出 + exit 0），不会以 exit 1 丢掉当次注入或提醒；`tests/hook-fail-open.test.mjs` 逐个守着。节流状态只落在宿主给的 `ZCODE_PLUGIN_DATA`（必须是绝对路径、不含 `..`）里，拿不到或不合规就退回临时目录下的 `skill-forge/` |
+| 两个入口都有顶层兜底 | 库函数意外抛错也退化为放行（空输出 + exit 0），不会以 exit 1 丢掉当次注入或提醒；兜底这一笔在遥测里记成 `fail_open` 并带错误摘要，`node scripts/healthcheck.mjs` 的 E 面会单独列出；`tests/hook-fail-open.test.mjs` 逐个守着。节流状态只落在宿主给的 `ZCODE_PLUGIN_DATA`（必须是绝对路径、不含 `..`）里，拿不到或不合规就退回临时目录下的 `skill-forge/` |
 | 插件 hooks 在设置页只读 | 不能单独开关某一条，只能整体启用/停用插件 |
 | 项目级 hooks 默认待信任 | `<workspace>/.zcode/config.json` 里的 hooks 不会直接执行：走 `admission → evaluateDispatch()`，`trustState` 默认 `pending_trust`，需逐仓库显式信任；声明摘要一变即 `stale_digest`。**不是被策略禁止**，只是门槛高 —— 这正是本插件用用户级 hooks 代替工作区钩子的原因 |
 | 改插件后需 bump version | `marketplace.json` 里的 `version` 不升，ZCode 不认为有更新（已实测）。版本号四处一起动，见 [CONTRIBUTING](../../CONTRIBUTING.md) |

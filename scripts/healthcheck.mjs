@@ -238,21 +238,35 @@ function checkTelemetry() {
   const byPlugin = {};
   let bad = 0;
   const notable = [];
+  let failOpen = 0;
+  let lastFailOpen = null;
   for (const line of lines) {
     try {
       const r = JSON.parse(line);
       byOutcome[r.outcome] = (byOutcome[r.outcome] ?? 0) + 1;
       byPlugin[r.plugin] = (byPlugin[r.plugin] ?? 0) + 1;
-      if (!SUCCESS.has(r.outcome) && notable.length < 5) notable.push(line);
+      if (!SUCCESS.has(r.outcome)) notable.push(line);
+      if (r.outcome === "fail_open") {
+        failOpen++;
+        lastFailOpen = r;
+      }
     } catch {
       bad++;
     }
   }
   console.log(`  共 ${lines.length} 条（轮转上限 2000 行/512KB）· 按结果 ${JSON.stringify(byOutcome)} · 按插件 ${JSON.stringify(byPlugin)}`);
   if (bad) console.log(`  ⚠️ ${bad} 行解析失败（不算硬失败，多半是轮转截断）`);
+  if (failOpen) {
+    // 兜底放行 = 钩子内部出了意外错误、当次输出或判定已丢。进程 exit 0，ZCode 日志里没有它的条目 —— 这里是唯一的痕迹。
+    console.log(`  ⚠️ 兜底放行 ${failOpen} 次 —— 钩子内部出过意外错误，当次的输出或判定已丢失（只报不判，要查）`);
+    if (lastFailOpen) {
+      console.log(`       最近一次：${lastFailOpen.plugin} · ${lastFailOpen.ts} · ${String(lastFailOpen.error ?? "").slice(0, 260)}`);
+    }
+  }
   if (notable.length) {
-    console.log("  最近非常规事件（block / ask / deny 等，只报不判，定位靠夹具与日志）：");
-    for (const l of notable) console.log(`       ${l.slice(0, 160)}`);
+    console.log("  最近非常规事件（block / ask / deny / fail_open 等，只报不判，定位靠夹具与日志）：");
+    // 标签说的是「最近」：取文件末尾的几条，不是开头的
+    for (const l of notable.slice(-5)) console.log(`       ${l.slice(0, 260)}`);
   }
 }
 

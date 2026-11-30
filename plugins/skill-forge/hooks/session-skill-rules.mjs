@@ -1,4 +1,4 @@
-// Hook — session-skill-rules.js  (SessionStart, matcher: compact|clear)
+// Hook — session-skill-rules.mjs  (SessionStart, matcher: compact|clear)
 //
 // 作用：会话被压缩或清空之后，把「skill 沉淀三铁律」重新注入一次。
 //
@@ -11,10 +11,11 @@
 //
 // 整段包在 try/catch 里（与 project-guardrails 的 session-entrypoints.mjs 同构）：任何意外抛错都
 // 退化为放行（空输出 + exit 0）。没有这层时进程以 exit 1 结束，当次注入直接丢失
-// （tests/hook-fail-open.test.mjs）。
+// （tests/hook-fail-open.test.mjs）。兜底走 emitFailOpen 而不是 emitPass：遥测里记成 fail_open 并带错误摘要，
+// 否则它与「真放行」分不出来。
 
-import { readStdinAsync, field, emitContext, emitPass } from "./lib/io.js";
-import { resolveSkillTarget } from "./lib/project.js";
+import { readStdinAsync, field, emitContext, emitPass, emitFailOpen } from "./lib/io.mjs";
+import { resolveSkillTarget } from "./lib/project.mjs";
 
 try {
   const payload = await readStdinAsync();
@@ -49,6 +50,6 @@ try {
       "每条 skill 都占每轮注入的 metadata 预算，装多了会让自动触发率骤降。",
     ].join("\n")
   );
-} catch {
-  emitPass(); // fail-open：规则注入失败绝不阻塞会话
+} catch (err) {
+  emitFailOpen(err); // fail-open：规则注入失败绝不阻塞会话；遥测里留一笔
 }

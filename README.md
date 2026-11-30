@@ -19,9 +19,9 @@
 
 | 插件 | 版本 | 类型 | 一句话 |
 |---|---|---|---|
-| [`skill-forge`](plugins/skill-forge/README.md) | 1.1.8 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
-| [`memory-loop`](plugins/memory-loop/README.md) | 1.1.1 | 机制 · 记忆闭环 | agent 收尾时把值得长期保留的事实写入候选收件箱 → 按需蒸馏进 `MEMORY.md` → 会话开始自动注入 |
-| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.11 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
+| [`skill-forge`](plugins/skill-forge/README.md) | 1.1.9 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
+| [`memory-loop`](plugins/memory-loop/README.md) | 1.1.2 | 机制 · 记忆闭环 | agent 收尾时把值得长期保留的事实写入候选收件箱 → 按需蒸馏进 `MEMORY.md` → 会话开始自动注入 |
+| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.12 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
 | [`impeccable`](plugins/impeccable/README.md) | 4.12.4 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
 
 #### skill-forge —— 经验自动沉淀
@@ -98,19 +98,19 @@ cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # 或 ln -s 软链
 3. **开新会话** —— hook 配置在会话启动时快照，运行中的会话不热加载
 4. **仅 skill-forge 有必做的一步**：把三条铁律追加到 `~/.zcode/AGENTS.md`（可复制全文见 [`plugins/skill-forge/README.md`](plugins/skill-forge/README.md)「安装」第 4 步）。其余三个插件开箱即用——约定注入、工具规则、设计扫描全部由钩子自带，**不要**再往 AGENTS.md 抄一遍（重复写会形成第二个真值源，漂移比缺失更糟）。唯一的可选项是 memory-loop：想让 agent 收尾时更稳定地写事实，可在仓库 `AGENTS.md` 加一行「收尾时用 `/memory-add` 写事实候选」——钩子每个会话也会提示一次，不加照样能用
 
-要求：ZCode 桌面版；钩子进程依赖 **Node ≥ 22.7**（PATH 上能解析到 `node`）—— skill-forge 的两个钩子是 `.js` 文件却用 ESM 语法、目录里没有 `package.json`，要靠 [Node 22.7 起默认开启的模块语法探测](https://nodejs.org/en/blog/release/v22.7.0)才能跑；更低的版本上它们以 exit 1 失败（其余三个插件的钩子是 `.mjs`，不受影响）；`impeccable` 的设计钩子在 Windows 先试 `sh`、起不来再退 `cmd.exe`——钩子进程继承的是桌面应用的 PATH，不是 Bash 工具的 Git Bash PATH，本机 `sh` 不在其中、实际跑的是回退（`cmd /c impeccable.cmd`）。
+要求：ZCode 桌面版；钩子进程依赖 PATH 上能解析到 `node`——所有钩子脚本都是 `.mjs`（显式的 ESM，不依赖 Node 的模块语法探测；2026-11-30 之前 skill-forge 的两个钩子是 `.js` 文件却用 ESM 语法，要 Node ≥ 22.7 才能跑）。开发与 CI 用的是 Node 22，更低的版本没有专门验证过；`impeccable` 的设计钩子在 Windows 先试 `sh`、起不来再退 `cmd.exe`——钩子进程继承的是桌面应用的 PATH，不是 Bash 工具的 Git Bash PATH，本机 `sh` 不在其中、实际跑的是回退（`cmd /c impeccable.cmd`）。
 
 ## 自检与测试
 
 ```bash
-node --test tests/*.test.mjs       # 单元 + 回归：死行判定对齐、python/钩子默认值逐字段相等、三插件项目根标记一致、记忆目录与收件箱、遥测命名、impeccable 钩子的预过滤决策（含项目声明扩展名后照常唤醒）、钩子入口的 fail-open 兜底
+node --test tests/*.test.mjs       # 单元 + 回归：死行判定对齐、python/钩子默认值逐字段相等、三插件项目根标记一致、记忆目录与收件箱、遥测命名与错误摘要、钩子脚本一律 .mjs、impeccable 钩子的预过滤决策（含项目声明扩展名后照常唤醒）、钩子入口的 fail-open 兜底及其遥测留痕、doc-budget.json 的 documents 按 id 合并
 node scripts/healthcheck.mjs       # 八面体检：版本对账 / 安装缓存逐字节 / 规范审计 / 体量闸 / 遥测 / 技能安装态 / 回归测试 / 文档链接
 node scripts/healthcheck.mjs --ci  # CI 模式（跳过依赖本机安装态的面）
 bash plugins/project-guardrails/test/entrypoints.test.sh   # 钩子直调回归（零配置注入 / 阈值合流 / 反向变异）
 node scripts/check-md-links.mjs . # Markdown 相对链接（挪动文档后必跑；别的仓库用绝对路径调本脚本）
 ```
 
-单人使用没有外部报障渠道，所以钩子自带**轻量遥测**：每次输出/放行同步追加一行到 `~/.zcode/hooks/plugin-telemetry.jsonl`（512KB / 2000 行自动轮转，本机文件、无任何上报；`PLUGIN_TELEMETRY=off` 关闭）。GitHub Actions 在每次 push / PR 与每周一跑同一套（单测 + 钩子回归套件 + CI 模式体检，见 [`.github/workflows/health.yml`](.github/workflows/health.yml)），配合本地定时体检构成双传感器。
+单人使用没有外部报障渠道，所以钩子自带**轻量遥测**：每次输出/放行同步追加一行到 `~/.zcode/hooks/plugin-telemetry.jsonl`（512KB / 2000 行自动轮转，本机文件、无任何上报；`PLUGIN_TELEMETRY=off` 关闭）。入口的顶层兜底放行记成 `fail_open` 并带错误摘要 —— 钩子内部出过意外错误、当次输出已丢，这种事在 ZCode 日志里查不到，体检的 E 面会单独列出。GitHub Actions 在每次 push / PR 与每周一跑同一套（单测 + 钩子回归套件 + CI 模式体检，见 [`.github/workflows/health.yml`](.github/workflows/health.yml)），配合本地定时体检构成双传感器。
 
 **Agent 文档面统一约定（2026-11-28）**：项目规则在根 `AGENTS.md`，交接文档 `.agents/HANDOFF.md`（待办账本 + 日志段），里程碑史 `.agents/history.md`（单文件），冷层归档 `.agents/archive/`，记忆载体 `.agents/memory/`（memory-loop：蒸馏后的 `MEMORY.md` 入 git 随仓库同步换设备；候选收件箱 `inbox/` 私人仓可入库，公开仓应忽略）——`.agents/` 是跨 agent 共享目录，配置（guardrails.json）也在此。交接文档不在默认位置的老仓库，用 `doc-budget.json` 把 `documents[].path` 与 `ledger.path` 指过去（插件与体量闸都按它读）；`addenda.path` / `segmentHeader.path` 也要同指一处，否则那两项检查不跑，体量闸摘要会打 `[未检]`。
 
