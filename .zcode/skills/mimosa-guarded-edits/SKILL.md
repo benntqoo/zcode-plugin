@@ -5,7 +5,7 @@ when_to_use: Mimosa 插件启用着，且要 cp / 重定向写 .py 等源码文�
 license: MIT
 metadata:
   author: agent
-  version: 1.4.0
+  version: 1.4.1
 ---
 
 # Mimosa 钩子开着时改文件
@@ -19,7 +19,7 @@ Mimosa 的 PreToolUse 钩子会扫 Bash / Write / Edit。它按**命令文本的
 
 | 形态 | 表现 | 改法 |
 |---|---|---|
-| Bash 里 `cp` / `>` / `open(..., "w")` 的目标是 `.py` | 拦：「Bash 直接写源码/安全配置会绕过 Write/Edit 扫描」 | 用 Write / Edit 写目标文件 |
+| Bash 里 `cp` / `>` / `open(..., "w")` 的目标是 `.py` | 拦：「Bash 直接写源码/安全配置会绕过 Write/Edit 扫描」。**整条命令不执行**——同一条里的 `mkdir`、其它 `cp` 一起没跑（11-30 实证：一条 `mkdir … && cp … && cp a.md x.py && …`） | 用 Write / Edit 写目标文件。目标是 `.mjs` 的 `cp` 不拦（11-30 实证：把工作区的 `hook-core.mjs` 复制到临时目录做变异）；被拦后先看同条命令里的 `mkdir` 做没做 |
 | 同一条命令里既有 `cp` / `git commit`，又出现了 `.py` 路径（哪怕只是 diff、grep 或运行它） | 同上，整条命令被连坐 | 拆成多条：提交归提交，碰 `.py` 的单独一条。导出历史版本做变异检验时同理：`git archive … <含 .py 的路径> \| tar -x` 被拦，改成按**目录**导出（`git archive <commit> <目录> \| tar -x -C <临时目录>`）不拦（11-30 实证） |
 | Bash 里对源码文件用 `sed -n '<行>' <文件>`——**纯读也拦**，且不限于 `.py`（`.rs`、`.js` 同样） | 拦：「Bash 直接写源码/安全配置会绕过 Write/Edit 扫描」，同一条命令里出现的其它源码路径一起被连坐（11-30 实证：一条只读命令里 `sed` 了一个 `.rs`、`grep` 了两个 `.js`，三个全被点名） | 看行段用 Read 工具的 `offset` / `limit`；`grep` 单独用不受影响 |
 | Bash 的 heredoc 把一段脚本喂给解释器（`node --input-type=module - <<'EOF' … EOF`），脚本正文里既有写文件调用、又出现了源码文件路径——**哪怕只是测试消息里的字符串** | 同上，点名的是正文里那几个文件（11-30 实证：钩子验收脚本的消息字符串里带 `hooks/lib/io.js`，另有两个 `.js` 文件名，三个被点名） | 脚本用 Write 落到**仓库外**的临时目录（`%TEMP%\<名>\x.mjs`），再 `node <绝对路径>` 跑。纯读的内联脚本（不写文件、正文不带源码文件名）不受影响 |

@@ -1,10 +1,10 @@
 ---
 name: upstream-skill-port
-description: 把上游多工具 skill/设计系统适配成 ZCode 插件的评估与落地方案。当要「给 ZCode 适配某个上游项目」「vendor 上游 skill」「上游不支持 ZCode 怎么办」「评估某工具与 ZCode 的兼容性」「某上游 skill 值不值得引入、会不会太重」时使用。
-when_to_use: 上游项目（如 pbakaus/impeccable 类）只支持 Claude Code/Cursor 等而无 ZCode 通道；决定手动落位、vendor 插件还是上游 PR 时；或拿新上游 skill 与已 vendor 的做体量 / 触发成本对比时。
+description: 把上游多工具 skill/设计系统适配成 ZCode 插件的评估与落地方案。当要「给 ZCode 适配某个上游项目」「vendor 上游 skill」「上游不支持 ZCode 怎么办」「评估某工具与 ZCode 的兼容性」「某上游 skill 值不值得引入、会不会太重」时使用；给适配层写预过滤或桥接判断、需要先确认上游引擎在某种配置下的真实行为时也用它。
+when_to_use: 上游项目（如 pbakaus/impeccable 类）只支持 Claude Code/Cursor 等而无 ZCode 通道；决定手动落位、vendor 插件还是上游 PR 时；或拿新上游 skill 与已 vendor 的做体量 / 触发成本对比时；适配层要替上游引擎做「扫不扫 / 跑不跑」的预判时。
 metadata:
   author: agent
-  version: 1.3.0
+  version: 1.4.1
 ---
 
 # upstream-skill-port — 跨工具 skill 适配成 ZCode 插件
@@ -108,10 +108,22 @@ ZCode 用户级 priority 高于项目级/插件，静默遮蔽，症状「文件
    **wrapper 不是必需的**：引擎是纯 node + 自带 never-trap 硬化（未布防快速退出、异常放行、
    恒 exit 0）时，hooks.json 直指脚本即可 —— taste-skill 的 Stop 闸门直桥实测：未布防 0.09s
    静默（2026-11-30 复测约 0.17s，含 node 启动）、布防后 block JSON 全链路生效。只有引擎要外部启动器（impeccable 的 sh/cmd 启动链）才配 wrapper。
-5. **适配层做预过滤时用否认表，不用白名单**：引擎不扫的类型直接放行，没把握（无扩展名、未知扩展名、
-   项目可配置的类型、信封解析不出）一律启动——只会多扫，不会漏扫。否认表与上游扫描范围是两套实现
-   守同一个不变量，测试里留一份上游清单做对照，re-vendor 时更新（impeccable 实例：
-   `hooks/lib/hook-core.mjs` + `tests/impeccable-hook.test.mjs`）。
+5. **适配层做预过滤时用否认表，不用白名单**：没把握（无扩展名、未知扩展名、信封解析不出）一律启动
+   ——只会多扫，不会漏扫。**「引擎不扫哪些类型」要拿引擎量，不能按常理推**（2026-11-30 踩过，HANDOFF 第 36 段：
+   首版把文档 / 数据 / 非界面源码列成「永远不扫」，依据只是「界面配置不会声明它们」这句推断；实测引擎的
+   `hook` 动词同样读项目配置里声明的扩展名，这类文件于是漏扫了三个 patch 版）。做法：用上游自己的配置机制
+   造夹具——声明一个名单上的扩展名，配一个带已知反模式的文件——直调引擎的 `hook` 动词看有没有输出
+   （跳过 = 没有任何输出；扫了 = 有 findings），再对照 wrapper 的决定，两边的结论写成对账用例。
+   名单上的类型放行前先查项目有没有声明它；查的范围取引擎行为的**超集**（引擎只读**项目根**的配置 ——
+   cwd 下有 .git / package.json / .impeccable 之一就是项目根，否则取文件之上第一个这样的目录；项目根之外的
+   文件不扫 —— wrapper 把文件所有祖先的声明都算上），这样顶多多启动一次。
+   **量引擎语义时，夹具要照真实信封摆**：cwd 放工作区根（带项目标记）、文件放子目录。11-30 第一版夹具把
+   cwd 摆到了文件所在目录，量出「配置取离文件最近的一份、与 cwd 无关」这个错结论，写进了三份文档，
+   到真实会话里探针不触发才发现。能读源码就读源码（`gh api` 取 `crates/hook/src/*.rs`，`ref` 用
+   `engine-v<版本>`）；量不准的地方用引擎自带的审计日志：设 `IMPECCABLE_HOOK_LOG=<文件>`，每次 hook 的
+   项目根、扩展名、跳过原因都会追加进去（`skipped: extension` / `outside-project`）。名单与上游扫描范围是两套实现守同一个不变量，
+   测试里留一份上游清单做对照，re-vendor 时更新（impeccable 实例：`hooks/lib/hook-core.mjs` +
+   `tests/impeccable-hook.test.mjs` + `tests/impeccable-declared-ext.test.mjs`，后者的文件头是引擎的实测语义）。
 
 ## 四、Windows + Git Bash wrapper 三坑（全部实测复现）
 
@@ -143,9 +155,15 @@ node wrapper spawn 启动器时：
      已知反模式的界面文件（CSS 渐变文字 ⇒ `gradient-text`），工具结果里应出现
      `PostToolUse:Write hook additional context`；再用引擎状态文件取证（`~/.impeccable/hook-claims/<新 pid>`、
      项目 `.impeccable/hook.cache.json` 的 mtime）。
-  三个附带坑：探针写在项目外（OS 临时目录）实测不触发 —— 真实 Write 没回上下文，手跑 `impeccable hook` 对那个
-  全新临时项目连对照组 `.css` 都静默（原因未定位，别拿手跑当对照组）；探针文件要用 Write 落盘（Mimosa 拦 Bash
-  直写源码）。
+  三个附带坑：**探针写在项目外（OS 临时目录）不触发** —— 真实 Write 没回上下文（11-30 两次复现：会话里往
+  `%TEMP%` 写 `.css` / `.html`，工具结果都没有附加上下文），所以探针必须在项目内（引擎跳过项目根之外的文件）。
+  这里原先还记着「手跑 `impeccable hook` 对全新临时项目连对照组 `.css` 也静默」——**同日稍后没有复现**：
+  直调引擎、经 skill 的 sh 启动器都有输出。手跑的信封照真实的摆：`spawnSync` 的 `input` 喂、**cwd 设为项目根**
+  （夹具根目录放一个 `.git` 标记，文件在它之下）、路径用正斜杠；把 cwd 摆到文件所在目录会量出错的语义（见三.5）。
+  手跑静默时先怀疑信封没拼对（Bash 工具里命令文本的反斜杠会被吃掉一层，`node -e` 里的正则也一样），
+  换成 `spawnSync` 重喂一次再下结论。在 `%TEMP%` 下手跑时，引擎的项目根是 `%TEMP%` 本身（那里有 `.impeccable/`），
+  缓存落在 `%TEMP%\.impeccable\hook.cache.json`，不在夹具目录里。
+  探针文件要用 Write 落盘（Mimosa 拦 Bash 直写源码）。
   引擎回的 ignore 命令是 PowerShell 语法（`& '…\impeccable.cmd' …`），Git Bash 里照抄是语法错误 —— **去掉开头的 `&` 即可**，
   路径、引号、`.cmd` 都不用动（2026-11-30 实测：改正斜杠、换 sh 启动器、加 `sh ` 前缀也都能跑，但不是必需）。
   适配层文档要写明这点，否则用户照抄就卡住（见插件 README「设计钩子」）。
@@ -174,7 +192,8 @@ gh api "repos/<owner>/<repo>/releases?per_page=30" --jq '.[] | .tag_name + "  " 
 # 3) diff -rq <下载>/.agents/skills/<name> plugins/<name>/skills/<name>
 # 4) 覆盖重铺（保持排除清单），LICENSE / NOTICE 同步
 # 5) 四处版本号 + vendored commit 对齐
-# 6) 上游动了钩子协议 → 重验 wrapper / hooks.json（三.4、四）；动了扫描范围 → 同步否认表与对照测试
+# 6) 上游动了钩子协议 → 重验 wrapper / hooks.json（三.4、四）；动了扫描范围或项目配置的读法 →
+#    同步否认表与对照测试，并按三.5 的夹具复验「项目声明过的扩展名」这一条
 # 7) 取对应版本的引擎，在**真实会话**里对一个界面文件实跑一次钩子（五节首条：Git Bash 里手跑验证不到回退路径）
 ```
 
