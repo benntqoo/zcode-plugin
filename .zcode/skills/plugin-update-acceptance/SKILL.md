@@ -5,7 +5,7 @@ when_to_use: 账本里有「某插件在 GUI 里更新并验证」这类行；�
 license: MIT
 metadata:
   author: agent
-  version: 1.5.1
+  version: 1.5.2
 ---
 
 # 插件 GUI 更新后的验收
@@ -70,9 +70,10 @@ B 面就是按这些事实写的；判据本身由 `tests/acceptance.test.mjs` �
 每条放行记录的 `durationMs` 是宿主侧端到端的钩子耗时（含进程启动）—— 文档里的钩子性能数字从这里取，别用单次手测
 （复核命令见仓库 `CONTRIBUTING.md`「async: true 的真实语义」一节）。
 
-**恢复的会话也会换上新钩子**（11-30 实证）：README 说「hook 配置在会话启动时快照，运行中的会话不热加载」。
-实测用户在 GUI 更新插件后**回到原会话发一条消息**，会话走的是 resume —— 日志里有一整套 `bootstrap.app.startup.*`
-（含 `plugins.completed`）和 `session.resumed`，进程轮询抓到 PostToolUse 钩子的命令行已经指向新版本的安装目录。
+**恢复的会话也会换上新钩子**（11-30 实证）：插件 README 说「hook 配置在会话启动时快照，运行中的会话不热加载」
+（根 README 与 CONTRIBUTING 的同一说法已在当天改正）。实测用户在 GUI 更新插件后**回到原会话发一条消息**，会话走的是
+resume —— 日志里有一整套 `bootstrap.app.startup.*`（含 `plugins.completed`）和 `session.resumed`，进程轮询抓到
+PostToolUse 钩子的命令行已经指向新版本的安装目录。当天的日志里 12 次会话恢复，60 秒内都跟着一次插件重新解析，没有例外。
 开场注入也一样：这几个插件的 SessionStart 钩子 matcher 都含 `resume`，恢复时会重新注入（12:06Z 实证：
 `session_start_context.resolved` 为 `written`，注入块重新出现）。只有 matcher 不含 `resume` 的钩子才必须开新会话。
 别凭「这是恢复的会话」就断定钩子还是旧的 —— 拿证据（进程轮询，见 ④）。重启 ZCode 之后回到原会话是同一条路
