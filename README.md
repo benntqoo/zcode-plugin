@@ -103,9 +103,10 @@ cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # 或 ln -s 软链
 ## 自检与测试
 
 ```bash
-node --test tests/*.test.mjs       # 单元 + 回归：死行判定对齐、python/钩子默认值逐字段相等、三插件项目根标记一致、记忆目录与收件箱、遥测命名与错误摘要、钩子脚本一律 .mjs、impeccable 钩子的预过滤决策（含项目声明扩展名后照常唤醒）、钩子入口的 fail-open 兜底及其遥测留痕、doc-budget.json 的 documents 按 id 合并
+node --test tests/*.test.mjs       # 单元 + 回归：死行判定对齐、python/钩子默认值逐字段相等、三插件项目根标记一致、记忆目录与收件箱、遥测命名与错误摘要、钩子脚本一律 .mjs、impeccable 钩子的预过滤决策（含项目声明扩展名后照常唤醒）、钩子入口的 fail-open 兜底及其遥测留痕、doc-budget.json 的 documents 按 id 合并、插件更新验收脚本的日志对账与安装态重定向
 node scripts/healthcheck.mjs       # 八面体检：版本对账 / 安装缓存逐字节 / 规范审计 / 体量闸 / 遥测 / 技能安装态 / 回归测试 / 文档链接
 node scripts/healthcheck.mjs --ci  # CI 模式（跳过依赖本机安装态的面）
+node scripts/accept-plugin-update.mjs   # 插件 GUI 更新后的验收：激活清单 / 日志对账 / 安装态行为回归 / impeccable 启动分支（`--workspace <目录>` 顺带看某个仓的开场上下文）
 bash plugins/project-guardrails/test/entrypoints.test.sh   # 钩子直调回归（零配置注入 / 阈值合流 / 反向变异）
 node scripts/check-md-links.mjs . # Markdown 相对链接（挪动文档后必跑；别的仓库用绝对路径调本脚本）
 ```

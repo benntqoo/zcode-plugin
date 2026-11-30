@@ -103,9 +103,10 @@ Requirements: ZCode desktop; hook processes need `node` resolvable on `PATH` —
 ## Self-check & tests
 
 ```bash
-node --test tests/*.test.mjs       # unit + regression: dead-row parity, python/hook defaults field-by-field, project-root markers across three plugins, memory dir & inbox, telemetry naming and error summaries, hook scripts are all .mjs, the impeccable hook's pre-scan decisions (including wake-up for extensions the project declares), fail-open guards on hook entry scripts and the telemetry row they leave, documents in doc-budget.json merging by id
+node --test tests/*.test.mjs       # unit + regression: dead-row parity, python/hook defaults field-by-field, project-root markers across three plugins, memory dir & inbox, telemetry naming and error summaries, hook scripts are all .mjs, the impeccable hook's pre-scan decisions (including wake-up for extensions the project declares), fail-open guards on hook entry scripts and the telemetry row they leave, documents in doc-budget.json merging by id, the plugin-update acceptance script's log reconciliation and installed-state redirect
 node scripts/healthcheck.mjs       # eight-surface check: versions / cache bytes / spec audit / doc budget / telemetry / skill install drift / regression / doc links
 node scripts/healthcheck.mjs --ci  # CI mode (skips surfaces that depend on local install state)
+node scripts/accept-plugin-update.mjs   # acceptance after updating plugins in the GUI: activated manifest / log reconciliation / behavior on the installed cache / impeccable launcher branches (`--workspace <dir>` also prints a repo's opening context)
 bash plugins/project-guardrails/test/entrypoints.test.sh   # hook regression (zero-config injection / threshold parity / negative mutations)
 node scripts/check-md-links.mjs . # Markdown relative links (run after moving any doc; pass an absolute repo path for other repos)
 ```

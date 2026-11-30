@@ -16,10 +16,12 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { evaluate } from "../plugins/project-guardrails/hooks/lib/guard.mjs";
+import { pluginFile } from "./support/plugin-file.mjs";
 
-const ENTRY = fileURLToPath(new URL("../plugins/project-guardrails/hooks/pretooluse-guard.mjs", import.meta.url));
+// 带 ACCEPT_INSTALLED=1 时取安装态（scripts/accept-plugin-update.mjs 的 C 面）——
+// 本文件直调的都是入口，所以十条里有九条跑在激活的安装缓存上；直接 import 的 evaluate 仍取仓库源。
+const ENTRY = pluginFile(import.meta.url, "../plugins/project-guardrails/hooks/pretooluse-guard.mjs");
 
 // 像样的项目：有根标记、有规则文件。项目根的认定看 `.git` / `.zcode` / `.agents`，就近者赢。
 const made = [];

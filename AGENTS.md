@@ -12,8 +12,8 @@ ZCode 本地插件市场仓库：`plugins/` 下每个子目录是一个可安装
 - **版本号最后动，验收看 B 面**：bump 之后插件目录下又改了文件，就再 bump 一次。本地市场的流转是
   「工作树 → 市场镜像目录 → 安装缓存」两次保留 mtime 的拷贝，镜像不定时拍工作树现状（含未提交改动）；
   拍到「版本号已是新的、文件还是半成品」的那份之后，GUI 的更新装进去的就是它，版本号相同不再重拷。
-  更新后以体检 B 面（安装缓存逐字节）为准，A 面对上不算数（2026-11-30，pg 1.1.12；判法见 HANDOFF 第 38 段
-  与 `.zcode/skills/plugin-update-acceptance`）。
+  更新后以体检 B 面（安装缓存逐字节）为准，A 面对上不算数；B 面绿了再跑 `node scripts/accept-plugin-update.mjs`
+  过一遍行为层（2026-11-30，pg 1.1.12；判法见 HANDOFF 第 38 段与技能 `plugin-update-acceptance`）。
 - **改完必须 `git check-ignore -v <路径>` 无输出**。`.gitignore` 里有 `_*.mjs` / `_probe/` 这类宽规则，
   落盘前不查就会写出「文件在、不随仓库走」的东西。
 - **hooks 用 `"type": "process"` + args 数组**，不用 `"type": "command"` 拼 shell 引号（Windows 路径会炸）。
@@ -45,7 +45,9 @@ ZCode 本地插件市场仓库：`plugins/` 下每个子目录是一个可安装
   安全钩子不许用 `cp` 覆盖 `.py`：在另一侧用 Edit 重放同样的修改，再 `diff` 兜底。
 - **改了钩子行为就同步它的回归套件并跑一遍**：`plugins/project-guardrails/test/entrypoints.test.sh`
   与 `tests/`。默认值变了，套件夹具要跟着搬。「通过」不等于测到了东西——夹具指空时，
-  比对类断言会空对空假绿。
+  比对类断言会空对空假绿。**新写「按路径 spawn 钩子入口」的测试，入口用 `tests/support/plugin-file.mjs` 的
+  `pluginFile(import.meta.url, …)` 取** —— 验收脚本的 C 面靠这个调用形式找到它们、跑在安装态上；
+  写成 `new URL(...)` 就漏在安装态之外。
 - 以上三处的共同约束是：**python 脚本的真源是技能 `assets/`**，别的仓库若有派生实例，
   本地改动先回流技能再向下重派生（实例 = 技能版 + 头注，去掉头注逐字节相同）。
 

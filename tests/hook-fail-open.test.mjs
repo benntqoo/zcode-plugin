@@ -21,9 +21,11 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, sep } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
+import { pluginFile } from "./support/plugin-file.mjs";
 
-const hookPath = (file) => fileURLToPath(new URL(file, import.meta.url));
+// 带 ACCEPT_INSTALLED=1 时取安装态（scripts/accept-plugin-update.mjs 的 C 面）：同一份夹具跑在激活的安装缓存上
+const hookPath = (file) => pluginFile(import.meta.url, file);
 
 // 生产的遥测文件：测试前后大小必须相同
 const PROD_TELEMETRY = join(homedir(), ".zcode", "hooks", "plugin-telemetry.jsonl");
