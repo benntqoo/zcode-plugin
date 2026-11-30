@@ -289,9 +289,13 @@ function headingLevel(s) {
 /**
  * 切区间。
  *
- * 语义必须与 check-doc-budget.py 的 `_ledger_region` 一致（否则 A14 立刻红）：
- *   - 配了 `to` → **只用 `to` 终止**（python 不再看标题）；
- *   - 没配 `to` → 遇到**同级或更高级**的标题行止；
+ * 与 check-doc-budget.py 的 `_ledger_region` 的对应关系：
+ *   - 配了 `to` → **只用 `to` 终止**（python 不再看标题）—— 两侧一致；默认值恒带 `to`，
+ *     真实仓库走的都是这条（A14 守它）；
+ *   - 没配 `to` → 本函数遇到**同级或更高级**的标题行止，**python 却是一直读到文件末尾** ——
+ *     这里两侧**不一致**，是已知分叉：只有 `doc-budget.json` 显式写 `"to": null` 的仓库会踩到，
+ *     届时钩子算出的账本区比闸短。没有对齐是因为先得定「`to` 为空」的语义（到文件末尾，
+ *     还是到下一个同级标题）；定了再改任一侧。tests/entrypoints.test.mjs 有守卫测试钉着这个分叉；
  *   - `from` 缺失 → 账本写法取**第一个二级标题**，entrypoints 写法取第 0 行（见 opts）。
  *
  * ⚠️ 「同级或更高级」不是「任意标题」：真实账本的表格常挂在 `### 子分组` 之下
@@ -304,15 +308,20 @@ function sliceRegion(lines, spec, opts = {}) {
   const matchTo = makeMatcher(spec.to);
 
   let start = 0;
+  let fromHit = false; // `from` 真的命中了一行；找不到时的 start = 0 只是退化，不算
   if (matchFrom) {
     const idx = lines.findIndex((l) => matchFrom(l));
     start = idx >= 0 ? idx : 0; // 找不到 → 从文件头（§4.2）
+    fromHit = idx >= 0;
   } else if (opts.fromIsSecondLevelHeading) {
     const idx = lines.findIndex((l) => H2_RE.test(l));
     start = idx >= 0 ? idx : 0;
   }
 
-  const lvl = headingLevel(spec.from);
+  // 终止层级取自 `from` 自身：字面量标题看 pattern。`from` 写成正则时 pattern 里没有 `## `，
+  // 改看**命中的那一行** —— 否则层级取不到，会退化成「任意标题即止」，挂在 `###` 子分组下的
+  // 表格整个读不到。没命中、或命中的不是标题行时维持「任意标题即止」。
+  const lvl = headingLevel(spec.from) ?? (matchFrom && fromHit ? headingLevel(lines[start]) : null);
   const stopRe = lvl ? new RegExp(`^#{1,${lvl}}\\s`) : HEADING_RE;
 
   let end = lines.length;
@@ -389,14 +398,39 @@ function titleOf(cells) {
   return b.length > a.length ? b : a;
 }
 
-/** ⏳ 日期抓 MM-DD 补本年度；早于今天 → 过期天数。年份是推断（末句已声明）。 */
+/**
+ * ⏳ 行的日期 → 过期天数（早于今天才算）。两种写法都认：
+ *   - `YYYY-MM-DD` —— 年份明确，按它算；
+ *   - `MM-DD` —— 补本年度（年份是推断，末句已声明）。
+ * MM-DD 要**逐个候选试**：没被上一支接住的 `2026-11-01`（或只写了 `2026-11` 的）先撞上的是
+ * 非法的 `26-11`，跳过继续找，不能一见非法片段就判「没有日期」。
+ */
 function overdueDays(text, today) {
-  const m = /(\d{2})-(\d{2})/.exec(text || "");
-  if (!m) return 0;
-  const mm = Number(m[1]);
-  const dd = Number(m[2]);
+  const s = text || "";
+  let year = null;
+  let mm = 0;
+  let dd = 0;
+
+  const iso = /(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (iso) {
+    year = Number(iso[1]);
+    mm = Number(iso[2]);
+    dd = Number(iso[3]);
+  } else {
+    const re = /(\d{2})-(\d{2})/g;
+    for (let hit = re.exec(s); hit; hit = re.exec(s)) {
+      const a = Number(hit[1]);
+      const b = Number(hit[2]);
+      if (a >= 1 && a <= 12 && b >= 1 && b <= 31) {
+        mm = a;
+        dd = b;
+        break;
+      }
+    }
+  }
+
   if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return 0;
-  const d = new Date(today.getFullYear(), mm - 1, dd);
+  const d = new Date(year ?? today.getFullYear(), mm - 1, dd);
   if (d.getMonth() !== mm - 1 || d.getDate() !== dd) return 0; // 非法日期如 02-30
   const diff = Math.floor((today - d) / 86400000);
   return diff > 0 ? diff : 0;

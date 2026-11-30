@@ -80,6 +80,9 @@ node <plugin>/hooks/lib/project.mjs clear-inbox                             # �
 2. 收件箱有待蒸馏候选时的一句提示；
 3. 一句「收尾时用 `/memory-add` 写事实」的提醒 —— 每次会话都发。没有它，agent 不知道有这条通道。
 
+读记忆或收件箱时出错（如收件箱目录在读的当口被 `/memory-loop` 清掉），整个钩子退化为放行（空输出 + exit 0），
+不影响会话（`tests/hook-fail-open.test.mjs` 守着）。
+
 ## 配置
 
 | 项 | 默认 | 说明 |

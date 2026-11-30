@@ -13,21 +13,22 @@ import { readStdinAsync, field, emitContext, emitPass } from "./lib/io.mjs";
 import { resolveProject } from "./lib/project.mjs";
 import { loadGuardrails } from "./lib/guard.mjs";
 
-const payload = await readStdinAsync();
-
-if (field(payload, "hook_event_name", "hookEventName") !== "SessionStart") emitPass();
-
-const cwd = field(payload, "cwd") || process.cwd();
-let ctx;
+// 整段包在 try/catch 里（与 session-entrypoints.mjs 同构）：任何意外抛错都退化为放行（空输出 + exit 0）。
+// 没有这层时库函数一抛错，进程就以 exit 1 结束，当次注入直接丢失（tests/hook-fail-open.test.mjs）。
 try {
-  ctx = resolveProject(cwd);
+  const payload = await readStdinAsync();
+
+  if (field(payload, "hook_event_name", "hookEventName") !== "SessionStart") emitPass();
+
+  const cwd = field(payload, "cwd") || process.cwd();
+  const ctx = resolveProject(cwd); // 抛错由外层兜底
+  if (ctx.isHome) emitPass(); // home 不是项目
+
+  const g = loadGuardrails(ctx.root);
+  if (!g || g.context.length === 0) emitPass();
+
+  const body = g.context.map((s) => `- ${s.trim()}`).join("\n");
+  emitContext("SessionStart", `[guardrails] 本项目约定（${g.path}）:\n${body}`);
 } catch {
-  emitPass();
+  emitPass(); // fail-open：读配置出错绝不阻塞会话
 }
-if (ctx.isHome) emitPass(); // home 不是项目
-
-const g = loadGuardrails(ctx.root);
-if (!g || g.context.length === 0) emitPass();
-
-const body = g.context.map((s) => `- ${s.trim()}`).join("\n");
-emitContext("SessionStart", `[guardrails] 本项目约定（${g.path}）:\n${body}`);

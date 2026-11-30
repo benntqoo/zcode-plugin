@@ -11,7 +11,7 @@
 | 项 | 值 |
 |---|---|
 | 上游仓库 | https://github.com/pbakaus/impeccable（Apache-2.0） |
-| vendored 版本 | `4.12.0`（插件版本号 = 上游版本号，见 `.zcode-plugin/plugin.json`） |
+| vendored 版本 | `4.12.0`（上游 skill 版本，来源见下一行）。**插件版本号跟随上游**：minor 位对齐；**只动适配层时在上游版本上进 patch 位** —— 插件 `4.12.1` = 上游 `4.12.0` + 适配层修订（根 AGENTS.md 要求插件目录内任何改动都 bump）。上游后来出到同名 patch 版时，插件再进一位。插件版本号见 `.zcode-plugin/plugin.json` |
 | vendored 来源 | 上游 tag `skill-v4.12.0`（commit `e8bb443`，2026-11-28）的 `.agents/skills/impeccable/` |
 | 排除内容 | `agents/`（Codex 专用 TOML subagent，ZCode 插件无对应分发通道；技能在无 subagent 环境下按自带降级路径运行） |
 | 未改动 | `SKILL.md`、`reference/`、`scripts/` 保持上游原样，便于机械比对与更新 |
@@ -33,6 +33,13 @@
 `hooks/hooks.json` 只接 **PostToolUse（matcher `Edit|Write`）**：每次编辑后由
 [design-hook.mjs](hooks/design-hook.mjs) 调引擎 `hook` 动词扫描被改的 UI 文件。
 
+> **判定口径**：编辑钩子走的是**文件扫描**（静态 HTML 或正则引擎，没有布局、不加载字体），与 URL 扫描、
+> live overlay（浏览器引擎）对 `overused-font`、渐变上的对比度、`nested-cards` 三条规则的读法不同 ——
+> 例如 `overused-font` 看声明而不是实际渲染；`nested-cards` 只在完整页面上跑，卡片要有阴影或四边
+> Tailwind 边框类，再加圆角或背景。细则见上游 [PR #1687](https://github.com/pbakaus/impeccable/pull/1687)
+> 写进 `docs/CLI-CONTRACT.md` 的说明（2026-11-27 并入 `next`，当时尚未到默认分支）——
+> 也就是上游对 [#1470](https://github.com/pbakaus/impeccable/issues/1470) 的回应。
+
 **先看文件类型，再决定要不要唤醒引擎。** 决策在 [hooks/lib/hook-core.mjs](hooks/lib/hook-core.mjs)：
 引擎只扫标记、样式与组件文件（外加 `.js` / `.ts`），其余扩展名本来就会跳过，而走一遍
 sh → 启动器 → 引擎的链路本机要约 0.17 s。wrapper 用一张否认表（文档、数据、非界面源码、二进制）
@@ -53,8 +60,13 @@ sh → 启动器 → 引擎的链路本机要约 0.17 s。wrapper 用一张否�
 `tool_input`，无 `turn_id` / `conversation_id`）的 fallback 就是 `claude`，
 而 ZCode 的 hook 信封正是这一形态。
 
-**Windows 启动顺序**：wrapper 先试 `sh`（bash 启动器是上游主力路径，且 ZCode shell 即 Git Bash），
-spawn 失败再退 `cmd /c impeccable.cmd`（上游自注该启动器尚未在真实 Windows 上验证过）。
+**Windows 启动顺序**：wrapper 先试 `sh`（bash 启动器是上游主力路径），spawn 失败再退 `cmd /c impeccable.cmd`
+（上游自注该启动器尚未在真实 Windows 上验证过）。
+
+⚠️ **钩子进程的 PATH 不是 Git Bash 的 PATH**：钩子由 ZCode 直接 spawn（`command: node`），PATH 继承自桌面应用。
+本机持久 PATH 里 Git 只有 `<Git>\cmd`（没有 `sh.exe`），所以真实会话里首选分支 ENOENT，**实际跑的是 `cmd.exe` 回退**
+（2026-11-30：按持久 PATH 仿真钩子环境，确认走的是回退；会话内用 Write 写探针 CSS，端到端通过）。
+在 Bash 工具（Git Bash）里手跑 wrapper 走的是 `sh` 分支 —— 验证不到回退路径。
 
 v1 未接 SessionStart / Stop（避免非 UI 会话的固定开销）。要补全成与上游 Claude 插件等价，
 在 `hooks/hooks.json` 的 `hooks` 对象里追加（timeoutMs 照抄上游 5s / 30s）：
@@ -101,9 +113,12 @@ cp -r /tmp/imp-new/.agents/skills/impeccable/. plugins/impeccable/skills/impecca
 cp /tmp/imp-new/NOTICE.md plugins/impeccable/NOTICE.md
 # 5) 四处版本号对齐：plugin.json、根 marketplace.json、根 README.md 与 README.en.md 的插件表；
 #    再改本 README 的 vendored 版本与 commit
+#    仅改适配层（没换上游版本）时同样四处 bump：在上游版本上进 patch 位，见上表「来源与版本」
 # 6) 对照上游 crates/hook/src/hook_lib.rs 的 ALLOWED_EXTS，
 #    更新 tests/impeccable-hook.test.mjs 里的副本（否认表与它相交即红）
-# 7) 取对应版本的 engine（见上一节），跑 node --test，再对一个界面文件实跑一次钩子
+# 7) 取对应版本的 engine（见上一节），跑 node --test，再对一个界面文件实跑一次钩子 ——
+#    必须在**真实会话**里触发（用 Edit/Write 改一个项目内的界面文件，看工具结果里有没有钩子上下文）；
+#    在 Git Bash 里手跑 wrapper 走的是 sh 分支，验证不到本机实际使用的回退路径
 ```
 
 ## 已知校验误报

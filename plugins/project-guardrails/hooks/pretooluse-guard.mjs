@@ -12,30 +12,32 @@ import { readStdinAsync, field, emitPermission, emitPass } from "./lib/io.mjs";
 import { resolveProject } from "./lib/project.mjs";
 import { evaluate, loadGuardrails, matchText } from "./lib/guard.mjs";
 
-const payload = await readStdinAsync();
-
-// 闸 1：只处理 PreToolUse
-if (field(payload, "hook_event_name", "hookEventName") !== "PreToolUse") emitPass();
-
-const cwd = field(payload, "cwd") || process.cwd();
-let ctx;
+// 整段包在 try/catch 里（与 session-entrypoints.mjs 同构）：任何意外抛错都退化为放行（空输出 + exit 0）。
+// 规则读不出来就是「没有意见」—— 与 fail-open 的设计一致，绝不因为读配置出错而拦住工具调用
+// （tests/hook-fail-open.test.mjs）。
 try {
-  ctx = resolveProject(cwd);
+  const payload = await readStdinAsync();
+
+  // 闸 1：只处理 PreToolUse
+  if (field(payload, "hook_event_name", "hookEventName") !== "PreToolUse") emitPass();
+
+  const cwd = field(payload, "cwd") || process.cwd();
+  const ctx = resolveProject(cwd); // 抛错由外层兜底
+  if (ctx.isHome) emitPass(); // home 不是项目 —— 否则规则会全局生效
+
+  // 闸 2：快速路径。没有规则文件就没有意见。
+  const g = loadGuardrails(ctx.root);
+  if (!g || g.rules.length === 0) emitPass();
+
+  const toolName = field(payload, "tool_name", "toolName") || "";
+  const toolInput = field(payload, "tool_input", "toolInput") || {};
+  const text = matchText(toolName, toolInput);
+  if (!text) emitPass();
+
+  const hit = evaluate(g, toolName, text);
+  if (!hit) emitPass(); // 没命中任何规则 → 放行
+
+  emitPermission(hit.action, `[guardrails] ${hit.reason}`);
 } catch {
-  emitPass();
+  emitPass(); // fail-open：读规则出错绝不阻塞会话
 }
-if (ctx.isHome) emitPass(); // home 不是项目 —— 否则规则会全局生效
-
-// 闸 2：快速路径。没有规则文件就没有意见。
-const g = loadGuardrails(ctx.root);
-if (!g || g.rules.length === 0) emitPass();
-
-const toolName = field(payload, "tool_name", "toolName") || "";
-const toolInput = field(payload, "tool_input", "toolInput") || {};
-const text = matchText(toolName, toolInput);
-if (!text) emitPass();
-
-const hit = evaluate(g, toolName, text);
-if (!hit) emitPass(); // 没命中任何规则 → 放行
-
-emitPermission(hit.action, `[guardrails] ${hit.reason}`);

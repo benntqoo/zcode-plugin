@@ -158,6 +158,7 @@ cat "${ZCODE_PLUGIN_DATA:-$TEMP/skill-forge}/nudge-state.json"
 | 项 | 说明 |
 |---|---|
 | Stop 钩子不做静默沉淀 | `decision:block` 会让模型多跑一轮，用户要等、token 要烧。所以每 session 最多推 1 次 |
+| 两个入口都有顶层兜底 | 库函数意外抛错也退化为放行（空输出 + exit 0），不会以 exit 1 丢掉当次注入或提醒；`tests/hook-fail-open.test.mjs` 逐个守着。节流状态只落在宿主给的 `ZCODE_PLUGIN_DATA`（必须是绝对路径、不含 `..`）里，拿不到或不合规就退回临时目录下的 `skill-forge/` |
 | 插件 hooks 在设置页只读 | 不能单独开关某一条，只能整体启用/停用插件 |
 | 项目级 hooks 默认待信任 | `<workspace>/.zcode/config.json` 里的 hooks 不会直接执行：走 `admission → evaluateDispatch()`，`trustState` 默认 `pending_trust`，需逐仓库显式信任；声明摘要一变即 `stale_digest`。**不是被策略禁止**，只是门槛高 —— 这正是本插件用用户级 hooks 代替工作区钩子的原因 |
 | 改插件后需 bump version | `marketplace.json` 里的 `version` 不升，ZCode 不认为有更新（已实测）。版本号四处一起动，见 [CONTRIBUTING](../../CONTRIBUTING.md) |

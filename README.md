@@ -19,10 +19,10 @@
 
 | 插件 | 版本 | 类型 | 一句话 |
 |---|---|---|---|
-| [`skill-forge`](plugins/skill-forge/README.md) | 1.1.7 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
-| [`memory-loop`](plugins/memory-loop/README.md) | 1.1.0 | 机制 · 记忆闭环 | agent 收尾时把值得长期保留的事实写入候选收件箱 → 按需蒸馏进 `MEMORY.md` → 会话开始自动注入 |
-| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.8 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
-| [`impeccable`](plugins/impeccable/README.md) | 4.12.0 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
+| [`skill-forge`](plugins/skill-forge/README.md) | 1.1.8 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
+| [`memory-loop`](plugins/memory-loop/README.md) | 1.1.1 | 机制 · 记忆闭环 | agent 收尾时把值得长期保留的事实写入候选收件箱 → 按需蒸馏进 `MEMORY.md` → 会话开始自动注入 |
+| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.9 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
+| [`impeccable`](plugins/impeccable/README.md) | 4.12.1 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
 
 #### skill-forge —— 经验自动沉淀
 
@@ -98,12 +98,12 @@ cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # 或 ln -s 软链
 3. **开新会话** —— hook 配置在会话启动时快照，运行中的会话不热加载
 4. **仅 skill-forge 有必做的一步**：把三条铁律追加到 `~/.zcode/AGENTS.md`（可复制全文见 [`plugins/skill-forge/README.md`](plugins/skill-forge/README.md)「安装」第 4 步）。其余三个插件开箱即用——约定注入、工具规则、设计扫描全部由钩子自带，**不要**再往 AGENTS.md 抄一遍（重复写会形成第二个真值源，漂移比缺失更糟）。唯一的可选项是 memory-loop：想让 agent 收尾时更稳定地写事实，可在仓库 `AGENTS.md` 加一行「收尾时用 `/memory-add` 写事实候选」——钩子每个会话也会提示一次，不加照样能用
 
-要求：ZCode 桌面版；钩子进程依赖 **Node**；`impeccable` 的设计钩子在 Windows 走 Git Bash 的 `sh`（ZCode 默认 shell 即是）。
+要求：ZCode 桌面版；钩子进程依赖 **Node**（PATH 上能解析到 `node`）；`impeccable` 的设计钩子在 Windows 先试 `sh`、起不来再退 `cmd.exe`——钩子进程继承的是桌面应用的 PATH，不是 Bash 工具的 Git Bash PATH，本机 `sh` 不在其中、实际跑的是回退（`cmd /c impeccable.cmd`）。
 
 ## 自检与测试
 
 ```bash
-node --test tests/*.test.mjs       # 单元 + 回归：死行判定对齐、python/钩子默认值逐字段相等、三插件项目根标记一致、记忆目录与收件箱、遥测命名、impeccable 钩子的预过滤决策
+node --test tests/*.test.mjs       # 单元 + 回归：死行判定对齐、python/钩子默认值逐字段相等、三插件项目根标记一致、记忆目录与收件箱、遥测命名、impeccable 钩子的预过滤决策、钩子入口的 fail-open 兜底
 node scripts/healthcheck.mjs       # 八面体检：版本对账 / 安装缓存逐字节 / 规范审计 / 体量闸 / 遥测 / 技能安装态 / 回归测试 / 文档链接
 node scripts/healthcheck.mjs --ci  # CI 模式（跳过依赖本机安装态的面）
 bash plugins/project-guardrails/test/entrypoints.test.sh   # 钩子直调回归（零配置注入 / 阈值合流 / 反向变异）

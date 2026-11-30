@@ -73,8 +73,9 @@ for (const mf of fs.readdirSync(path.join(ROOT, 'plugins'))) {
         else if (/^[\w|]+$/.test(mt)) {
           console.log(`  ok    ${ev} matcher 精确列表: ${mt}`);
           if (ev === 'SessionStart') {
-            const bad = mt.split('|').filter((s) => !['startup', 'clear', 'compact'].includes(s));
-            if (bad.length) W(`${ev} matcher 含规范未定义的 source: ${bad.join(',')}（永不触发，无实害；当前规范仅 startup/clear/compact）`);
+            // 四种 source 以官方 zcode-guide（diagnosing-hooks）为准：startup / resume / clear / compact
+            const bad = mt.split('|').filter((s) => !['startup', 'resume', 'clear', 'compact'].includes(s));
+            if (bad.length) W(`${ev} matcher 含规范未定义的 source: ${bad.join(',')}（永不触发，无实害；当前规范仅 startup/resume/clear/compact）`);
           }
         } else { try { new RegExp(mt); console.log(`  ok    ${ev} matcher 合法正则: ${mt}`); } catch { E(`${ev} matcher 非法正则: ${mt}`); } }
         for (const h2 of g.hooks ?? []) {

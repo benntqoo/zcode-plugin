@@ -87,6 +87,47 @@ test("Python 真源闸对同一夹具报同样的死行数（本机装了 doc-pr
   }
 });
 
+// 已知分叉的守卫（2026-11-30）：`to` 未设时，钩子止于下一个同级标题，python 却读到文件末尾。
+// 这条**不是**要求两侧相等 —— 是把分叉钉住：任一侧改了行为，这里会红，
+// 逼着同步改 entrypoints.mjs 里 sliceRegion 的注释（它如实写着两侧不一致）。
+test("守卫：ledger.to 为空时两侧区间不同 —— 钩子止于同级标题，python 读到文件末尾（本机装了 doc-protocol 才跑）", { skip: !PY || !existsSync(PY_SCRIPT) }, () => {
+  const root = tmpRepo({
+    "doc-budget.json": JSON.stringify({ ledger: { path: "handoff.md", from: "## 待办账本", to: null } }),
+    "handoff.md": [
+      "## 待办账本",
+      "",
+      "| 状态 | 事项 | 来源段 |",
+      "|---|---|---|",
+      "| 🔴 待办 | 账本里的活行 | 一 |",
+      "| 🔴 待办 | 账本里的死行~~ | 二 |",
+      "",
+      "## 2026-11-28(第1段)日志",
+      "",
+      "| 状态 | 事项 |",
+      "|---|---|",
+      "| ✅ 正文区表格里的死行~~ | 三 |",
+      "",
+    ].join("\n"),
+  });
+  try {
+    // 钩子侧：区间止于 `## 2026-…`，只看到账本里的那 1 行死行
+    const blocks = buildEntrypointBlocks(root, loadEntrypoints(root).specs).join("\n");
+    assert.match(blocks, /活账本 .+\(1 死行\)/);
+
+    // python 侧：读到文件末尾，正文区表格里那行也算进去
+    const r = spawnSync(PY, ["-I", "-X", "utf8", PY_SCRIPT, "--root", root], {
+      encoding: "utf-8",
+      env: { ...process.env, PYTHONUTF8: "1" },
+    });
+    const json = JSON.parse(r.stdout);
+    const v = (json.violations ?? []).find((x) => x.code === "ledger.completed_rows");
+    assert.ok(v, JSON.stringify(json).slice(0, 300));
+    assert.match(v.message, /2 行/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("表头与分隔行不算数据行；✅ 行静默丢弃不计入无状态", () => {
   const root = tmpRepo({
     "doc-budget.json": JSON.stringify({ ledger: { path: "handoff.md", from: "^## 待办账本" } }),
@@ -186,4 +227,96 @@ test("sliceRegion：配了 to 只认 to；正则 from 编译失败回退字面�
   const r = sliceRegion(lit, { from: "## 表（草稿" });
   assert.equal(r.start, 0);
   assert.equal(r.end, 2);
+});
+
+// ---- ⏳ 过期天数（2026-11-30）----
+
+// 标题取得是前两格里「剥掉状态符号后更长」的那格，所以夹具的标题都写得比日期长。
+const pad2 = (n) => String(n).padStart(2, "0");
+const mdOf = (d) => `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const isoOf = (d) => `${d.getFullYear()}-${mdOf(d)}`;
+const row = (status, title) => `| ${status} | ${title} | 一 | — |`;
+
+test("⏳ 过期天数：ISO 与 MM-DD 两种写法都认；非法片段不挡住后面的合法日期；未到期 / 无日期不标", () => {
+  const now = new Date();
+  const past = new Date(now);
+  past.setDate(past.getDate() - 29);
+  const future = new Date(now);
+  future.setDate(future.getDate() + 1);
+  // MM-DD 补的是**本年度**：跨年时（今天在 1 月、过去日期在去年 12 月）它落到今年 ⇒ 未到期
+  const mdPastIsOverdue = past.getFullYear() === now.getFullYear();
+
+  const root = tmpRepo({
+    ".agents/HANDOFF.md": [
+      "## 待办账本",
+      "",
+      "| 状态 | 事项 | 来源段 | 备注 |",
+      "|---|---|---|---|",
+      row(`⏳ ${isoOf(past)}`, "日期是 ISO 写法的冒烟行"),
+      row(`⏳ ${mdOf(past)}`, "日期是 MM-DD 写法的冒烟行"),
+      row(`⏳ ${mdOf(future)}`, "MM-DD 写法但还没到期"),
+      row(`⏳ ${isoOf(future)}`, "ISO 写法但还没到期"),
+      row(`⏳ 2026-11`, "只有年月没有具体日"),
+      row("⏳ 等待", "完全没写日期"),
+      "",
+    ].join("\n"),
+  });
+  try {
+    const blocks = buildEntrypointBlocks(root, loadEntrypoints(root).specs).join("\n");
+    assert.match(blocks, /⏳过期 29 天\] 日期是 ISO 写法的冒烟行/); // 年份明确，按它算
+    // 回归点：`2026-11-01` 以前先撞上非法的 `26-11` 就判「无日期」
+    assert.match(blocks, mdPastIsOverdue ? /⏳过期 29 天\] 日期是 MM-DD 写法的冒烟行/ : /\[⏳\] 日期是 MM-DD 写法的冒烟行/);
+    assert.match(blocks, /\[⏳\] MM-DD 写法但还没到期/);
+    assert.match(blocks, /\[⏳\] ISO 写法但还没到期/);
+    assert.match(blocks, /\[⏳\] 只有年月没有具体日/);
+    assert.match(blocks, /\[⏳\] 完全没写日期/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ---- `from` 写成正则时的终止层级（2026-11-30）----
+
+test("sliceRegion：from 是正则时，终止层级取自命中的标题行（### 子分组同样不截断）", () => {
+  const lines = ["## 待办账本", "### 分组", "| 🔴 待办 | x |", "### 另一分组", "| 🔴 待办 | y |", "## 二、后续"];
+  const { start, end } = sliceRegion(lines, { from: "^##\\s+待办账本" });
+  assert.equal(start, 0);
+  assert.equal(end, 5); // 止于同级 ## 二、；两个 ### 子分组都在区间内
+});
+
+test("sliceRegion：from 正则没命中、或命中的不是标题 → 仍按任意标题终止（行为不变）", () => {
+  // 没命中 → 从文件头起，层级无从取，任意标题即止
+  const miss = ["# 标题", "## 待办账本", "| 🔴 待办 | x |"];
+  assert.deepEqual(sliceRegion(miss, { from: "^##\\s+不存在" }), { start: 0, end: 1 });
+  // 命中的是正文行而不是标题 → 同样任意标题即止
+  const body = ["引言：待办账本", "### 分组", "| 🔴 待办 | x |", "## 二、后续"];
+  assert.deepEqual(sliceRegion(body, { from: "^引言" }), { start: 0, end: 1 });
+});
+
+test("端到端：ledger.from 写成正则且 to 为空 → 挂在 ### 下的账本行照常注入", () => {
+  const root = tmpRepo({
+    ".agents/HANDOFF.md": [
+      "## 待办账本",
+      "### 分组甲",
+      "| 状态 | 事项 | 来源段 |",
+      "|---|---|---|",
+      "| 🔴 待办 | 子分组甲的活行 | 一 |",
+      "### 分组乙",
+      "| 状态 | 事项 | 来源段 |",
+      "|---|---|---|",
+      "| 🔴 待办 | 子分组乙的活行 | 二 |",
+      "",
+    ].join("\n"),
+    "doc-budget.json": JSON.stringify({
+      ledger: { path: ".agents/HANDOFF.md", from: "^##\\s+待办账本", to: null },
+    }),
+  });
+  try {
+    const blocks = buildEntrypointBlocks(root, loadEntrypoints(root).specs).join("\n");
+    assert.match(blocks, /待办 2 项/);
+    assert.match(blocks, /子分组甲的活行/);
+    assert.match(blocks, /子分组乙的活行/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

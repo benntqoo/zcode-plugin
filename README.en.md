@@ -19,10 +19,10 @@ The repository root **is itself a ZCode local plugin marketplace**: add this dir
 
 | Plugin | Version | Kind | One-liner |
 |---|---|---|---|
-| [`skill-forge`](plugins/skill-forge/README.md) | 1.1.7 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
-| [`memory-loop`](plugins/memory-loop/README.md) | 1.1.0 | mechanism · memory | The agent writes durable facts into a candidate inbox at close-out → distill into `MEMORY.md` on demand → re-inject at session start |
-| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.8 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
-| [`impeccable`](plugins/impeccable/README.md) | 4.12.0 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
+| [`skill-forge`](plugins/skill-forge/README.md) | 1.1.8 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
+| [`memory-loop`](plugins/memory-loop/README.md) | 1.1.1 | mechanism · memory | The agent writes durable facts into a candidate inbox at close-out → distill into `MEMORY.md` on demand → re-inject at session start |
+| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.9 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
+| [`impeccable`](plugins/impeccable/README.md) | 4.12.1 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
 
 #### skill-forge — automatic experience distillation
 
@@ -98,12 +98,12 @@ cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # or symlink
 3. **Start a new session** — hook configuration is snapshotted at session start; running sessions do not hot-reload
 4. **Only `skill-forge` has a mandatory step**: append the three iron rules to `~/.zcode/AGENTS.md` (copy-paste text in [`plugins/skill-forge/README.md`](plugins/skill-forge/README.md), install step 4). The other three plugins work out of the box — context injection, tool rules and design scanning all come from hooks, so **do not** copy them into AGENTS.md (a duplicated rule is a second source of truth; drift is worse than absence). The one optional extra is memory-loop: to make the agent write facts at close-out more reliably, add a line to the repo's `AGENTS.md` ("write fact candidates with `/memory-add` at close-out") — the hook already puts up a reminder every session, so it works without it
 
-Requirements: ZCode desktop; hook processes need **Node**; `impeccable`'s design hook uses `sh` from Git Bash on Windows (ZCode's default shell).
+Requirements: ZCode desktop; hook processes need **Node** (resolvable on `PATH`); on Windows `impeccable`'s design hook tries `sh` first and falls back to `cmd.exe` — the hook process inherits the desktop app's `PATH`, not the Bash tool's Git Bash `PATH`, so on this machine `sh` is absent and the fallback (`cmd /c impeccable.cmd`) is what actually runs.
 
 ## Self-check & tests
 
 ```bash
-node --test tests/*.test.mjs       # unit + regression: dead-row parity, python/hook defaults field-by-field, project-root markers across three plugins, memory dir & inbox, telemetry naming, the impeccable hook's pre-scan decisions
+node --test tests/*.test.mjs       # unit + regression: dead-row parity, python/hook defaults field-by-field, project-root markers across three plugins, memory dir & inbox, telemetry naming, the impeccable hook's pre-scan decisions, fail-open guards on hook entry scripts
 node scripts/healthcheck.mjs       # eight-surface check: versions / cache bytes / spec audit / doc budget / telemetry / skill install drift / regression / doc links
 node scripts/healthcheck.mjs --ci  # CI mode (skips surfaces that depend on local install state)
 bash plugins/project-guardrails/test/entrypoints.test.sh   # hook regression (zero-config injection / threshold parity / negative mutations)

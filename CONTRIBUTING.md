@@ -139,6 +139,9 @@ zcode-plugin/                          ← 市场源根目录
 - 注入上下文 → `{ hookSpecificOutput: { hookEventName, additionalContext } }`
 - Stop 拦截并让模型继续 → `{ decision: "block", reason }`
 - **放行 → 空输出 + exit 0**，不要显式写 allow（会覆盖其他钩子的决策）
+- **入口脚本整段包在顶层 `try/catch` 里，兜底走放行**：裸露的顶层 `await` 一旦抛错，进程以 exit 1 结束，
+  当次注入或规则判定直接丢失。`tests/hook-fail-open.test.mjs` 用 `--import` 注入故障逐个守着
+  （五个入口脚本现在都是这个形状）；新写的入口一律照 `session-entrypoints.mjs` 包上
 - stdin payload 是 **snake_case 与 camelCase 双写**，取值两种都要试
 - **插件全局生效**：一套钩子在所有工作区跑，钩子里**不能写死路径**，一律从 payload 的 `cwd` 现算
 

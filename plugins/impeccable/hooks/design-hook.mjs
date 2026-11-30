@@ -6,9 +6,11 @@
 // touched file from it.
 //
 // Launcher order on win32: `sh` first (the bash launcher is upstream's tested
-// path and ZCode's shell is Git Bash), then `cmd /c impeccable.cmd` (upstream
-// ships it but notes it is not yet exercised on a real Windows machine). Any
-// failure exits non-zero like upstream's own hooks — the engine's message is
+// path), then `cmd /c impeccable.cmd` (upstream ships it but notes it is not
+// yet exercised on a real Windows machine). The hook process inherits the
+// desktop app's PATH, not Git Bash's: where that PATH has no sh.exe the first
+// attempt is ENOENT and the cmd fallback is the branch that actually runs.
+// Any failure exits non-zero like upstream's own hooks — the engine's message is
 // self-explanatory (e.g. first-run engine download).
 //
 // File types the engine never scans end here without waking it (lib/hook-core.mjs):

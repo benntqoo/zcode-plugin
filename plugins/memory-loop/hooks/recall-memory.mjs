@@ -8,6 +8,10 @@
 //
 // 这里是「记忆闭环」里唯一真正让记忆**生效**的一步：ZCode 没有别的入口能让
 // 外部往上下文里塞内容（`outputStyles` 属于 diagnosticOnly，插件改不了系统提示）。
+//
+// 整段包在 try/catch 里：任何意外抛错（如收件箱目录在读的当口被 clear-inbox 删掉）都退化为
+// 放行（空输出 + exit 0）。没有这层时进程以 exit 1 结束，当次注入整体丢失
+// （tests/hook-fail-open.test.mjs）。
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -22,48 +26,47 @@ const ADD_HINT =
   "[memory-loop] 本轮若得到值得长期保留的事实（可复用的口径 / 非显然的坑及根因 / 外部系统与环境事实 / 用户偏好），" +
   "收尾时用 /memory-add 写入候选；进度、数字、一次性过程不记。";
 
-const payload = await readStdinAsync();
-
-if (field(payload, "hook_event_name", "hookEventName") !== "SessionStart") emitPass();
-
-const cwd = field(payload, "cwd") || process.cwd();
-let ctx;
 try {
-  ctx = resolveProject(cwd);
-} catch {
-  emitPass();
-}
-// home 不是项目 —— 放弃，否则等于把全局目录当项目写。
-if (ctx.isHome) emitPass();
+  const payload = await readStdinAsync();
 
-const memFile = join(ctx.memoryDir, "MEMORY.md");
-const parts = [];
+  if (field(payload, "hook_event_name", "hookEventName") !== "SessionStart") emitPass();
 
-if (existsSync(memFile)) {
-  let mem = "";
-  try {
-    mem = readFileSync(memFile, "utf-8").trim();
-  } catch {
-    mem = "";
-  }
-  if (mem) {
-    if (mem.length > MAX_CHARS) {
-      // 尽量截在行边界上，别把最后一条事实切成半句
-      const cut = mem.lastIndexOf("\n", MAX_CHARS);
-      mem = `${mem.slice(0, cut > MAX_CHARS * 0.8 ? cut : MAX_CHARS)}\n…（已截断，完整内容见 ${memFile}）`;
+  const cwd = field(payload, "cwd") || process.cwd();
+  const ctx = resolveProject(cwd); // 抛错由外层兜底
+  // home 不是项目 —— 放弃，否则等于把全局目录当项目写。
+  if (ctx.isHome) emitPass();
+
+  const memFile = join(ctx.memoryDir, "MEMORY.md");
+  const parts = [];
+
+  if (existsSync(memFile)) {
+    let mem = "";
+    try {
+      mem = readFileSync(memFile, "utf-8").trim();
+    } catch {
+      mem = "";
     }
-    parts.push(`[memory-loop] 本项目长期记忆（${memFile}）:\n${mem}`);
+    if (mem) {
+      if (mem.length > MAX_CHARS) {
+        // 尽量截在行边界上，别把最后一条事实切成半句
+        const cut = mem.lastIndexOf("\n", MAX_CHARS);
+        mem = `${mem.slice(0, cut > MAX_CHARS * 0.8 ? cut : MAX_CHARS)}\n…（已截断，完整内容见 ${memFile}）`;
+      }
+      parts.push(`[memory-loop] 本项目长期记忆（${memFile}）:\n${mem}`);
+    }
   }
-}
 
-// 只有「有还没蒸馏的候选」时才提示，避免每次开会话都唠叨。
-const pending = listInbox(ctx).length;
-if (pending > 0) {
-  parts.push(
-    `[memory-loop] 收件箱有 ${pending} 条待蒸馏的事实候选（${join(ctx.memoryDir, "inbox")}）。` +
-      `需要时运行 /memory-loop 蒸馏进 MEMORY.md —— 不运行也没关系，不影响当前任务。`,
-  );
-}
+  // 只有「有还没蒸馏的候选」时才提示，避免每次开会话都唠叨。
+  const pending = listInbox(ctx).length;
+  if (pending > 0) {
+    parts.push(
+      `[memory-loop] 收件箱有 ${pending} 条待蒸馏的事实候选（${join(ctx.memoryDir, "inbox")}）。` +
+        `需要时运行 /memory-loop 蒸馏进 MEMORY.md —— 不运行也没关系，不影响当前任务。`,
+    );
+  }
 
-parts.push(ADD_HINT);
-emitContext("SessionStart", parts.join("\n\n"));
+  parts.push(ADD_HINT);
+  emitContext("SessionStart", parts.join("\n\n"));
+} catch {
+  emitPass(); // fail-open：记忆注入失败绝不阻塞会话
+}
