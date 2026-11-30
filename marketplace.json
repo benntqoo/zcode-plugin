@@ -28,7 +28,7 @@
     },
     {
       "name": "impeccable",
-      "version": "4.9.1",
+      "version": "4.12.0",
       "description": "Design fluency for frontend work, vendored from upstream impeccable for ZCode: the impeccable skill (24 design verbs), a /impeccable command router, and a PostToolUse design hook that scans edited UI files.",
       "source": "./plugins/impeccable",
       "category": "other"

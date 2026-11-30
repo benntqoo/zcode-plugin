@@ -1,5 +1,5 @@
 {
-  "description": "impeccable design hook: after each Edit/Write, the vendored engine's hook verb scans the touched UI files for AI-slop patterns. v1 ships PostToolUse only; optional SessionStart/Stop wiring is documented in the plugin README. The wrapper never blocks: any launcher failure exits 0.",
+  "description": "impeccable design hook: after each Edit/Write, the vendored engine's hook verb scans the touched UI files for AI-slop patterns. File types the engine never scans return before it is woken (hooks/lib/hook-core.mjs). PostToolUse only; optional SessionStart/Stop wiring is documented in the plugin README. A launcher that cannot be spawned is skipped; if neither can be, the hook ends 0. The engine's own exit code is relayed as is.",
   "hooks": {
     "PostToolUse": [
       {

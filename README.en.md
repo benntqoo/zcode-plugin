@@ -22,7 +22,7 @@ The repository root **is itself a ZCode local plugin marketplace**: add this dir
 | [`skill-forge`](plugins/skill-forge/README.md) | 1.1.7 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
 | [`memory-loop`](plugins/memory-loop/README.md) | 1.1.0 | mechanism · memory | The agent writes durable facts into a candidate inbox at close-out → distill into `MEMORY.md` on demand → re-inject at session start |
 | [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.8 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
-| [`impeccable`](plugins/impeccable/README.md) | 4.9.1 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
+| [`impeccable`](plugins/impeccable/README.md) | 4.12.0 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
 | [`taste-skill`](plugins/taste-skill/README.md) | 2.5.1 | capability · design | ZCode adaptation of upstream [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill): anti-mediocre company-site methodology + Stop completion gate (GATE: PASS) |
 
 #### skill-forge — automatic experience distillation
@@ -67,7 +67,7 @@ Workspace-level hooks are trust-gated by default, making project-owned constrain
 The upstream's 24 design verbs (`polish` / `critique` / `audit` / `bolder`…), a 62-rule deterministic AI-slop detector (Rust engine, no LLM needed), and an automatic design hook. Upstream files are vendored untouched; the adaptation layer is a hook wrapper, a command router, and hook wiring.
 
 - **Commands**: `/impeccable <verb> [target]`
-- **Hooks**: `PostToolUse` (scans edited UI files after every Edit/Write)
+- **Hooks**: `PostToolUse` (scans edited UI files after every Edit/Write; file types the engine never scans do not wake it)
 - **Usage**:
 
 ```bash
@@ -112,7 +112,7 @@ Requirements: ZCode desktop; hook processes need **Node**; `impeccable`'s design
 ## Self-check & tests
 
 ```bash
-node --test tests/*.test.mjs       # unit + regression: dead-row parity, python/hook defaults field-by-field, project-root markers across three plugins, memory dir & inbox, telemetry naming
+node --test tests/*.test.mjs       # unit + regression: dead-row parity, python/hook defaults field-by-field, project-root markers across three plugins, memory dir & inbox, telemetry naming, the impeccable hook's pre-scan decisions
 node scripts/healthcheck.mjs       # eight-surface check: versions / cache bytes / spec audit / doc budget / telemetry / skill install drift / regression / doc links
 node scripts/healthcheck.mjs --ci  # CI mode (skips surfaces that depend on local install state)
 bash plugins/project-guardrails/test/entrypoints.test.sh   # hook regression (zero-config injection / threshold parity / negative mutations)
