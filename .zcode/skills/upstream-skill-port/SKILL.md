@@ -146,7 +146,9 @@ node wrapper spawn 启动器时：
   三个附带坑：探针写在项目外（OS 临时目录）实测不触发 —— 真实 Write 没回上下文，手跑 `impeccable hook` 对那个
   全新临时项目连对照组 `.css` 都静默（原因未定位，别拿手跑当对照组）；探针文件要用 Write 落盘（Mimosa 拦 Bash
   直写源码）。
-  引擎回的 ignore 命令是 PowerShell 语法（`& '…\impeccable.cmd' …`），Git Bash 里照抄是语法错误 —— 去掉 `&`、改正斜杠。
+  引擎回的 ignore 命令是 PowerShell 语法（`& '…\impeccable.cmd' …`），Git Bash 里照抄是语法错误 —— **去掉开头的 `&` 即可**，
+  路径、引号、`.cmd` 都不用动（2026-11-30 实测：改正斜杠、换 sh 启动器、加 `sh ` 前缀也都能跑，但不是必需）。
+  适配层文档要写明这点，否则用户照抄就卡住（见插件 README「设计钩子」）。
 - **发布 CDN 与 github.com 权限不同**：沙箱/CI 常放行 github.com（clone 可用）但拦
   `release-assets.githubusercontent.com`（release 下载必败）。诊断法：`curl -sIL` 跟 302。
   逃生口：`IMPECCABLE_BIN` / 源码 `cargo build --release -p <pkg>`（宽松 `channel = "stable"`
