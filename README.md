@@ -95,7 +95,7 @@ cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # 或 ln -s 软链
 
 1. ZCode → **Settings → Plugins** → **Create → Add marketplace** → 选本仓库目录（克隆到本地即可）
 2. 市场里对目标插件点 **Install**（默认启用）
-3. **开新会话** —— hook 配置在会话启动时快照，运行中的会话不热加载
+3. **回到会话再发一条消息，或开新会话** —— hook 配置在会话启动或恢复时加载，运行中的回合不热加载；更新后回到原会话再发一条消息也会重新加载（2026-11-30 实测）
 4. **仅 skill-forge 有必做的一步**：把三条铁律追加到 `~/.zcode/AGENTS.md`（可复制全文见 [`plugins/skill-forge/README.md`](plugins/skill-forge/README.md)「安装」第 4 步）。其余三个插件开箱即用——约定注入、工具规则、设计扫描全部由钩子自带，**不要**再往 AGENTS.md 抄一遍（重复写会形成第二个真值源，漂移比缺失更糟）。唯一的可选项是 memory-loop：想让 agent 收尾时更稳定地写事实，可在仓库 `AGENTS.md` 加一行「收尾时用 `/memory-add` 写事实候选」——钩子每个会话也会提示一次，不加照样能用
 
 要求：ZCode 桌面版；钩子进程依赖 PATH 上能解析到 `node`——所有钩子脚本都是 `.mjs`（显式的 ESM，不依赖 Node 的模块语法探测；2026-11-30 之前 skill-forge 的两个钩子是 `.js` 文件却用 ESM 语法，要 Node ≥ 22.7 才能跑）。开发与 CI 用的是 Node 22，更低的版本没有专门验证过；`impeccable` 的设计钩子在 Windows 先试 `sh`、起不来再退 `cmd.exe`——钩子进程继承的是桌面应用的 PATH，不是 Bash 工具的 Git Bash PATH，本机 `sh` 不在其中、实际跑的是回退（`cmd /c impeccable.cmd`）。

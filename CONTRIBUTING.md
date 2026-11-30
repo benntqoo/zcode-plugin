@@ -23,8 +23,8 @@ zcode-plugin/                          ← 市场源根目录
 │   └── memory/                        memory-loop 项目记忆（MEMORY.md 入 git；inbox/ 公开仓不入库）
 ├── .zcode/skills/                     项目级技能（从本仓沉淀出的做事方法，入 git）
 ├── docs/                              analysis（能力缺口分析）/ plans / reviews / upstream
-├── scripts/                           audit-plugins（规范审计）/ healthcheck（八面体检）/ check-md-links（相对链接）
-├── tests/                             node:test 单元 + 回归
+├── scripts/                           audit-plugins（规范审计）/ healthcheck（八面体检）/ accept-plugin-update（插件更新后的验收）/ check-md-links（相对链接）
+├── tests/                             node:test 单元 + 回归；support/ 是测试共用的取入口路径辅助（`pluginFile`）
 ├── .github/workflows/health.yml       CI：push / PR / 每周
 ├── plugins/                           插件源（每目录一个可安装插件）
 │   └── <name>/
@@ -60,11 +60,15 @@ zcode-plugin/                          ← 市场源根目录
      "source": "./plugins/<name>", "category": "productivity" }
    ```
 
-   **版本号四处一起动**：插件的 `plugin.json`、根 `marketplace.json` 的 `plugins[].version`、
+   **版本号四处一起动，而且最后动**：插件的 `plugin.json`、根 `marketplace.json` 的 `plugins[].version`、
    根 `README.md` 与 `README.en.md` 的插件表。更新检测口径 = marketplace 条目 version vs 已装 plugin.json version ——
    不 bump 版本，ZCode 不认为有更新，改动永远到不了安装态（**只改插件目录下的 README 也一样**：
-   体检的「安装缓存逐字节」面会一直红到更新为止）。
-5. 本地自测 → commit → GUI 里对该插件执行更新/重装 → **开新会话**验证
+   体检的「安装缓存逐字节」面会一直红到更新为止）。市场缓存是工作树的不定时拷贝（含未提交的改动），版本号相同
+   不再重拷 —— bump 之后插件目录下又改了文件，就再 bump 一次，否则装进去的可能是「版本号已新、文件还是半成品」的
+   那一份（2026-11-30 踩过）。
+5. 本地自测 → commit → GUI 里对该插件执行更新/重装 → `node scripts/healthcheck.mjs`（版本对账与安装缓存两面转绿）
+   + `node scripts/accept-plugin-update.mjs`（行为层）。**回到会话再发一条消息，或开新会话**都行 —— hook 配置在
+   会话启动或恢复时加载，运行中的回合不热加载。
 
 命名约束：插件 `name` 必须匹配 `^[a-z0-9][a-z0-9._-]{0,127}$`；命令文件名（去 `.md`）必须匹配
 `^[a-z0-9][a-z0-9_:-]{0,63}$`；SKILL.md 的 `description` **超过 1024 字符整条技能被丢弃**（非截断）。
@@ -198,7 +202,7 @@ node -e 'const l=require("fs").readFileSync(require("os").homedir()+"/.zcode/cli
 | 项 | 行为 |
 |---|---|
 | 本地目录市场 | **不感知文件变化** —— 改了插件内容必须 bump `version` |
-| hook 配置 | **会话启动时快照**，不热加载 —— 改完必须开新会话 |
+| hook 配置 | **会话启动或恢复时加载**，运行中的回合不热加载 —— 新开会话、或回到原会话再发一条消息都行（2026-11-30 实测：恢复的会话会重新走一遍插件解析） |
 | 工作区级 hooks | **默认「待信任」**（`trustState: pending_trust`）；插件与用户级配置的 hook 直接派发、无此闸 |
 | 安装缓存 | `~/.zcode/cli/plugins/cache/<marketplace-id>/<plugin>/<version>/` |
 | 市场缓存 | `~/.zcode/cli/plugins/marketplaces/<id>/` 是仓库的**副本**（自带 `.git`），不是软链 |
@@ -210,7 +214,7 @@ node -e 'const l=require("fs").readFileSync(require("os").homedir()+"/.zcode/cli
 ### 「配置了不生效」排查顺序
 
 1. 同名遮蔽？（skill / command 是**用户级优先于工作区级**）
-2. 没开新会话？（hooks 是快照）
+2. 更新后还没再发过消息？（hooks 在会话启动或恢复时加载，运行中的回合不热加载）
 3. 没 bump version？（本地市场不感知变化）
 4. 是工作区级 hooks 还在**待信任**？
 5. 先读启动日志确认注册数 —— `hookCount` 是 `0` 就别再查脚本逻辑了：
@@ -228,8 +232,9 @@ diff -r plugins/<name> ~/.zcode/cli/plugins/cache/<mkt>/<name>/<ver>
 ls ~/.zcode/cli/plugins/data/<name>@<mkt>/
 ```
 
-**「装好了」≠「生效了」** —— 重装不换正在跑的会话里的钩子。比对「重装时刻」与
-「最近一次会话启动时间戳」，后者早于前者 ⇒ 开新会话。日志认 `timestamp` 不认 mtime。
+**「装好了」≠「生效了」** —— 重装不换**正在跑的回合**里的钩子。比对「重装时刻」与日志里最近一次
+`bootstrap.app.startup.plugins.completed` 的时间，后者早于前者 ⇒ 钩子还没重新加载：回到会话再发一条消息（走恢复），
+或新开一个。日志认 `timestamp` 不认 mtime。
 
 ### 权威文档在哪
 
