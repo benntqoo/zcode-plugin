@@ -9,6 +9,11 @@ ZCode 本地插件市场仓库：`plugins/` 下每个子目录是一个可安装
 - **版本号四处一起动**：插件的 `.zcode-plugin/plugin.json`、根 `marketplace.json` 的 `plugins[].version`、
   根 `README.md` 与 `README.en.md` 的插件表。本地目录市场**不感知文件变化**——不 bump，改动永远到不了安装态。
   （提交 `8ac1151` 曾漏根 README 表；审计脚本只比对前两处，README 靠人。）
+- **版本号最后动，验收看 B 面**：bump 之后插件目录下又改了文件，就再 bump 一次。本地市场的流转是
+  「工作树 → 市场镜像目录 → 安装缓存」两次保留 mtime 的拷贝，镜像不定时拍工作树现状（含未提交改动）；
+  拍到「版本号已是新的、文件还是半成品」的那份之后，GUI 的更新装进去的就是它，版本号相同不再重拷。
+  更新后以体检 B 面（安装缓存逐字节）为准，A 面对上不算数（2026-11-30，pg 1.1.12；判法见 HANDOFF 第 38 段
+  与 `.zcode/skills/plugin-update-acceptance`）。
 - **改完必须 `git check-ignore -v <路径>` 无输出**。`.gitignore` 里有 `_*.mjs` / `_probe/` 这类宽规则，
   落盘前不查就会写出「文件在、不随仓库走」的东西。
 - **hooks 用 `"type": "process"` + args 数组**，不用 `"type": "command"` 拼 shell 引号（Windows 路径会炸）。

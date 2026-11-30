@@ -21,7 +21,7 @@
 |---|---|---|---|
 | [`skill-forge`](plugins/skill-forge/README.md) | 1.1.9 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
 | [`memory-loop`](plugins/memory-loop/README.md) | 1.1.2 | 机制 · 记忆闭环 | agent 收尾时把值得长期保留的事实写入候选收件箱 → 按需蒸馏进 `MEMORY.md` → 会话开始自动注入 |
-| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.12 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
+| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.13 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
 | [`impeccable`](plugins/impeccable/README.md) | 4.12.4 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
 
 #### skill-forge —— 经验自动沉淀
