@@ -12,7 +12,7 @@
 
 | 状态 | 事项 | 来源段 | 下一步 / 触发线 / 验证日期 | 备注 |
 |---|---|---|---|---|
-| ⏳ 验证点 | 2026-12-03 前：四个插件在 GUI 更新后生效 —— 体检 A/B 两面转绿、验收脚本通过、新会话里 `/skill-audit` 出「清单用量」 | 43、46 | Settings → Plugins 把四个插件各点一次 Update，再跑体检与验收脚本 | 更新前 A/B 两面是红的，属预期；`/skill-audit` 那个会话还在等权限确认 |
+| ⏳ 验证点 | 2026-12-03 前：四个插件在 GUI 更新后生效 —— 体检 A/B 两面转绿、验收脚本通过 | 43、46 | Settings → Plugins 把四个插件各点一次 Update（skill-forge 现为 1.2.2），再跑体检与验收脚本；更新后在新会话里跑一次 `/skill-audit` 看 `--lint` 那段 | `/skill-audit` 在 1.2.0 上已出数（第 46 段补记2）；更新前 A/B 两面是红的，属预期 |
 | 🔴 待办 | Mimosa 的「完整审计」达不成：12-01 深度扫描两次都是 0 findings，但自评「不确定」—— 只选了 9 个文件、两个阶段 partial，提交时仍提示 `python_ast` 等不可用 | 44补记3、46 | 定口径：接受「结论只对那 9 个文件成立」，还是换手段补审（钩子的 stdin 解析、路径与规则解析） | 已封印，ID 与 seal 见第 46 段补记1；它的契约写明 partial 阶段不得作全项目安全声明 |
 | 🔴 待办 | 体检加一面看远端 CI 最近一次结果：`main` 的 CI 红了一夜没人发现，本地体检与定时任务都不看远端 | 46 | 用 `gh run list --json`（GitHub 的 API 通）；`--ci` 模式、没有 `gh` 或连不上时跳过 | 第 46 段 |
 
@@ -1586,3 +1586,68 @@ project-guardrails 1.1.12），要求测试。按 `plugin-update-acceptance` 的
 - **账本动作**：🟡「三个插件 README 过时」与 🟡「skill-forge 两处文档」投影冷层后删除；⏳「skill-forge 1.2.0 真实会话验证」改写成
   「四个插件 GUI 更新后生效」；🔴「Mimosa 完整审计」改写成「它的完整审计达不成，等定口径」。
 - **没做的**：GUI 更新与验收要用户动手；`ask` 规则仍未在真实会话验证。
+
+**补记2（同日，用户批准后 `/skill-audit` 在真实会话里跑完）**：跑的是安装态 1.2.0 的命令文本，在另一个会话里；
+这里只记读它的结论之后的核实与修正。
+
+- **验证点成立**：「清单用量」一段出数（18,585 / 30,000，62%）；项目级 7 条全部被宿主加载、无同名遮蔽、没有会被丢弃的。
+  那个会话拿自己的真实清单对账：脚本 53 条里 4 条当次没注入，扣掉后约 1.70 万字符。
+- **它报的问题，对着宿主源码（`NodeSkillAdapter`）逐条分了对错**：
+  - 对：`/skill-audit` 的同名检查只列 `~/.zcode/skills/`，而用户级技能都在 `~/.agents/skills/` —— 空对空；
+    规格检查用 `wc -c` 数字节而不是字符、只看首行；自检一句把插件根数当成条目数；
+    估算脚本的注释「宿主不去引号」说反了（`parseScalar` 剥成对引号）。
+  - 错：说 4 条技能的顶层 `license` 不合规 —— 宿主认的顶层键是五个，`license` 在内。错因是命令文档的表格漏了它。
+- **修了什么**（skill-forge bump 到 1.2.2，趁 GUI 还没更新并进同一个版本）：
+  - `skill-budget.mjs`：取 `name` / `description` / `when_to_use` 时按宿主剥成对引号（新导出 `hostScalar`），真实库上的估算
+    从 18,585 变成 18,581；加 `--lint`（新导出 `lintSkill` / `lintReport` / `HOST_KEYS` / `DESCRIPTION_MAX`），按宿主规格
+    逐条报字符数、顶层键、会不会被丢弃；自检一句改成「多出的是没启用的插件根，根数不等于条目数」。
+  - `skill-audit.md`：四个技能根列全；规格表补上 `license`、写明多余键的真实后果；片段换成 `--lint`；
+    描述质量一项写明截断规则。
+  - 文档同步：skill-forge README、根 README 中英文的测试覆盖注释、`zcode-host-internals` 1.0.8（引号、五个键、四个根，
+    更正校准那句）、`upstream-skill-port`（允许集补 `license`）。
+- **证据**：`tests/skill-budget.test.mjs` 加三条（引号处理、清单行按剥引号后的值算、规格体检与排序），全套 158 条两种环境全过；
+  五个变异（不剥引号 / 允许集去掉 license / 上限改成 2000 / 排序反了 / 去掉缺 description 的检查）分别红 3、2、2、1、1 条。
+  真实库 `--lint`：53 条里 52 合规、1 条带提醒（用户级 `andrej-karpathy-perspective` 多一个顶层键 `type`，不是本仓的）、0 条会被丢弃。
+- **没动的，等用户定**（那个会话按只读约定没改，这里也不替它定）：
+  1. 子 agent 的事实，`zcode-host-internals` 第三节与 `subagents/README.md` 各写一遍，技能里还写着 README 是「唯一的一份说明」。
+  2. impeccable 适配那次事故的叙述，`regression-proof` / `upstream-skill-port` / `plugin-update-acceptance` 各带一份；
+     环境坑（Bash 吃反斜杠写了三处、`/tmp` 路径两处且解法不同、`~/.zcode` 别全盘 find 两处）按分工该进 memory。
+  3. `history-scrub-unpushed` 是改写 git 历史的多步流程，建议改成命令。
+  4. 5 条技能的描述被 250 截断，口语触发词丢了（同一个模板：触发句 + 「内容=」正文目录）。
+- **账本动作**：⏳「四个插件 GUI 更新后生效」收窄（`/skill-audit` 出数一项已成立）；+2 🔴（收敛项、描述重写）。
+- **提交**：补记写入时用户还没有就这一批说提交，改动留在工作区。
+
+**补记3（同日，用户四项都选了推荐做法）**：描述一次改完、重叠现在收敛、`history-scrub-unpushed` 改成命令、做完一起提交并推送。
+
+- **`history-scrub-unpushed` 改成项目级命令**：正文原样搬进 `.zcode/commands/history-scrub-unpushed.md`，把「先判断值不值得抹」
+  提到最前，加一句「只由人触发」；技能目录删除。`.gitignore` 给 `.zcode/commands/` 放行（`.zcode/*` 原先把它吃掉）。
+  宿主 CLI 实测能发现：`zcode commands list --json --cwd <仓库>` 列出 `project zcode history-scrub-unpushed`。
+- **重叠收敛，两轮**。第一轮按审计报的六对定归属（每件事只留一个家，别处放指针）：
+  - 子 agent 的写法、安装、设置页、排错归 `subagents/README.md`，技能里独有的几条事实并了进去（安装位的来历、前言里
+    其余的键、插件 agent 调不到的线索）；`zcode-host-internals` 第三节只留三个探针和指针。
+  - impeccable 那次量错引擎语义的经过归 `upstream-skill-port` 三.5，方法（夹具照真实信封摆、先读源码、真实会话复核）归
+    `regression-proof` 3b；验收工具的夹具坑、遥测测试环境归 `regression-proof` 2b / 2c；钩子进程的 PATH 事实归
+    `upstream-skill-port` 第五节；MCP 连接的日志证据归 `npx-mcp-startup-failure`（新开一节）。
+  - 环境坑：Bash 吃反斜杠、`/tmp` 路径只在 `zcode-host-internals` 第一节记一处，另写进 memory-loop 收件箱两条候选
+    （待蒸馏 5 条）；GitHub 哪些域名可达、`~/.zcode` 别全盘 find 指向项目记忆（那里已有）。
+  - `context[]` 注入今天验证过了：从「真实会话里验不到的」挪进探针清单。
+
+  第二轮来自独立复查（另开一个只读会话，按 `/skill-audit` 的检查项 3、4 读完六份技能与 README，跑了约 25 分钟）：
+  - 它核出**丢事实 0 处**（跨文件指针 25 处、文内约 25 处逐个核到目标行）；描述 6 条均以触发条件开头，合计 136–207 字符；
+    指针 3 处标签或措辞与目标不符；重叠还剩 26 处（5 处它认为可留）。
+  - 按它的表又收了二十来处「半句复述」，3 处指针的措辞改准。
+  - 它抓到一处**两份技能说法相反**的事实：PATH 里 Machine 与 User 谁在前。实测（PowerShell 读注册表的两段）：
+    `D:\Env\nodejs` 在 Machine、`npm` 在 User，Bash 工具里的生效顺序也是 nodejs 在前；而 11-30 的日志显示 ZCode 启动 MCP
+    用的是 `Roaming\npm` 那份。两处都改成如实陈述 —— 现象有日志为证，机制标为未查明，别按注册表顺序推断。
+  - 它列为范围外的几处没动：`skill-audit` 命令文档与技能各写一遍规则（命令随插件分发，必须自包含）；CONTRIBUTING 对
+    `subagents/README.md` 的摘要；impeccable README 对 PATH 的说明。
+  - 第二轮改完没有再做独立复查，新增的指针对着目标自己核了一遍。
+- **描述重写 5 条**（触发句挪到首句，去掉「内容=」目录）：拼接后的长度 207、181、136、198、172 字符，均未截断；
+  `plugin-update-acceptance` 不再写死四个插件名。整份清单估算从 18,581 降到 17,938（60%）。
+- **做法**：几十处小改动用一个仓库外的一次性补丁工具改 —— 每处给「原文 → 新文」，原文必须恰好出现一次，否则整份不落盘。
+  实际拦下一次（记错了原文的断行）。整节替换走按标题定位的行级替换。
+- **证据**：回归 158 条两种环境全过；钩子套件 79 条；`--ci` 体检、链接、体量闸全过；规格体检 52 条 0 条会被丢弃；
+  改动路径 `git check-ignore` 无输出。
+- **账本动作**：🔴「收敛项」与 🔴「描述重写」投影冷层后删除。
+- **提交**：`8fe3e12` —— 代码与配套文档（10 个文件：估算脚本与测试、命令文档、版本号、根 README、CONTRIBUTING、`.gitignore`）；
+  `48771bb` —— 技能（六份技能与 `subagents/README.md`；`history-scrub-unpushed` 从 skill 到命令，git 认成了改名）；本笔 —— 书账。
