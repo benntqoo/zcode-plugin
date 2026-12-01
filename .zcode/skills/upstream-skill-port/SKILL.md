@@ -1,17 +1,17 @@
 ---
 name: upstream-skill-port
-description: 把上游多工具 skill/设计系统适配成 ZCode 插件的评估与落地方案。当要「给 ZCode 适配某个上游项目」「vendor 上游 skill」「上游不支持 ZCode 怎么办」「评估某工具与 ZCode 的兼容性」「某上游 skill 值不值得引入、会不会太重」时使用；给适配层写预过滤或桥接判断、需要先确认上游引擎在某种配置下的真实行为时也用它。
-when_to_use: 上游项目（如 pbakaus/impeccable 类）只支持 Claude Code/Cursor 等而无 ZCode 通道；决定手动落位、vendor 插件还是上游 PR 时；或拿新上游 skill 与已 vendor 的做体量 / 触发成本对比时；适配层要替上游引擎做「扫不扫 / 跑不跑」的预判时。
+description: 把上游的 skill 或设计系统搬进 ZCode 前用：评估值不值得搬、该放 skills/ 还是做成插件、怎么零改动地取件与校验、适配层（钩子桥、预过滤）怎么写。
+when_to_use: 要 vendor 上游 skill 或给某个上游项目做 ZCode 适配；上游只支持 Claude Code / Cursor 而没有 ZCode 通道；适配层要替上游引擎预判「扫不扫」；拿新上游 skill 与已搬的比体量。
 metadata:
   author: agent
-  version: 1.4.4
+  version: 1.5.0
 ---
 
 # upstream-skill-port — 跨工具 skill 适配成 ZCode 插件
 
 实例：pbakaus/impeccable 4.9.1 → `plugins/impeccable/`（本仓库第 20 段；2026-11-30 升到 4.12.0，第 32 段）；
 mattpocock/skills v1.3.2 → `skills/` 下 11 条（第 43 段，2026-12-01：27 条里只取模型可调的 11 条。**先做成了插件，当天按用户
-意见改回 `skills/`** —— 纯 skill 的上游集 `cp` 到任何技能根就能用，不值得插件那套 bump 与镜像时序。整包取 + 逐文件对 blob id；
+意见改回 `skills/`**，理由见二节 A′。整包取 + 逐文件对 blob id；
 零改动由 `docs/upstream/mattpocock-skills/VENDORED.sha256` 与 `tests/vendored-skills.test.mjs` 守着）；
 Leonxlnx/taste-skill 2.5.1 → `plugins/taste-skill/`（第 23 段，Stop 闸门直桥实证；2026-11-30 移出市场，
 下文引用它的经验仍然成立）。
@@ -31,8 +31,7 @@ Leonxlnx/taste-skill 2.5.1 → `plugins/taste-skill/`（第 23 段，Stop 闸门
 4. **每次调用要不要联网**：`npx <pkg>@latest` 形态每次都打 registry。vendor 后能否改指本地脚本，看 CLI
    是否真在 skill 目录里 —— modern-web-guidance 仓库的 `skills/` 只有 SKILL.md + guides，CLI 只在 npm 包里。
 
-量上游仓库不必 clone（本机 WebFetch 抓 github.com / developer.chrome.com 会 ECONNRESET / 连接超时，
-`gh api` 正常）：
+量上游仓库不必 clone（本机 `github.com` 直连不通、`gh api` 通，见项目记忆「本机环境」）：
 
 ```bash
 gh api "repos/<owner>/<repo>/git/trees/HEAD?recursive=1" \
@@ -43,10 +42,10 @@ gh api "repos/<owner>/<repo>/releases?per_page=30" --jq '.[] | .tag_name + "  " 
 ```
 
 - `--jq` 双引号串里的正则写 `[.]` 不写 `\.`（后者报 invalid escape sequence）。
-- Bash 工具的 stdout 按 GBK 解码：grep 中文文档会输出乱码 —— 中文文件用 Read 读，Bash 里只用 ASCII 模式取行号。
+- 命令输出里的中文在 Bash 工具里是乱码（原因见项目记忆的「本机环境」），所以这里只用 ASCII 模式取行号。
 
-清单本身也是一笔成本：每条模型可触发的 skill 每轮都占 `skills.metadataBudget`（默认 2 万字符，**路径也计入**，
-超限整份降级成只有名字）。公式、降级规则与「只由人触发的改做成命令」见技能 `zcode-host-internals` 二、四节。
+清单本身也是一笔成本：每条模型可触发的 skill 每轮都占清单预算，装之前先量 —— 公式、降级规则与「只由人触发的改做成命令」
+见技能 `zcode-host-internals` 二、四节。
 
 **只读评估时整包取更省事**（2026-11-30 实测，mattpocock/skills 一次到位）：`gh api repos/<owner>/<repo>/tarball/<ref>`
 跟着 302 走 codeload，解到仓库外的空目录：
@@ -62,7 +61,7 @@ find "$W"/<owner>-<repo>-* -type f | wc -l        # 应等于树里 blob 数减�
   `Cannot create symlink` 并 exit 2 —— 其余文件已解完，无害；按上面的算式对一下数即可。
 - 这条路取来的东西只用来**读**。要 vendor，仍走下面的逐 blob 取法（每个文件带哈希校验）。
 
-**取产物**：`git clone github.com` 在本机同样被连接重置。可达时用稀疏克隆（`--depth 1 --branch <tag>
+**取产物**：github.com 可达时用稀疏克隆（`--depth 1 --branch <tag>
 --filter=blob:none --sparse` + `sparse-checkout set`）；被重置就走 Git Data API，逐个取 blob 并用 blob 哈希校验：
 
 ```bash
@@ -86,13 +85,13 @@ done < "$W/tree.tsv"
 ## 一、评估四问（决定「天然兼容度」）
 
 1. **产物格式**：上游有没有「通用/多工具产物」（如 `.agents/skills/` 变体）？其 SKILL.md frontmatter
-   字段集与 ZCode 允许集（name/description/when_to_use/metadata）**求交集** —— 未知字段被静默忽略不算错，
-   逐字段核对即可。上游仓库通常有 `scripts/lib/transformers/providers.js` 这类 provider 注册表，
+   字段集与 ZCode 允许集**求交集**（允许的键与多余键的后果见 `zcode-host-internals` 第二节），逐字段核对即可。
+   上游仓库通常有 `scripts/lib/transformers/providers.js` 这类 provider 注册表，
    一眼看清所有变体。⚠️ frontmatter 里的 `hooks:`（Claude 风格 Stop/PostToolUse 块）ZCode 也会静默忽略
    ——要判断被忽略的钩子是**硬防线还是冗余层**：taste-skill 的 Stop-gate 是冗余（正文第 4 步本来就要求
    手动跑 gate.mjs，丢了无碍）；若钩子是唯一防线，就得用插件级 hooks.json 桥回来（见三.4）。
-   同理，**承载调用语义的字段**被忽略也不算「不出错」：`disable-model-invocation: true`（只能人调）被吃掉后，
-   编排型 skill 变成模型可自动触发，还照占清单预算 —— 它在 ZCode 的对应物是**命令**（技能 `zcode-host-internals` 四节）。
+   同理，**承载调用语义的字段**被忽略也不算「不出错」：`disable-model-invocation: true`（只能人调）被吃掉的后果
+   与它在 ZCode 的对应物，见 `zcode-host-internals` 第四节。
 2. **钩子信封**：上游 hook 引擎对 Claude 风格 snake_case 信封（`hook_event_name`/`tool_name`/`tool_input`）
    的 **fallback 是什么**？impeccable 的 `resolve_harness` fallback=claude ⇒ ZCode 信封免改直喂，
    不需要设 harness 环境变量。另一种形态：hook 引擎收 `--hook <host>` 标志、内部 MODES 表
@@ -107,10 +106,9 @@ done < "$W/tree.tsv"
 
 - **A 手动落位**（~10 分钟）：通用产物复制到 `~/.agents/skills/`。缺钩子、缺命令入口、手动更新。
 - **A′ 进仓库 `skills/`**（**纯 skill 的上游集默认走这条**，2026-12-01 定；实例 mattpocock-skills）：分发源放 `skills/<名>/`，
-  来源、许可、哈希清单放 `docs/upstream/<名>/`。`cp -r` 到任何技能根即可用，不绑定 ZCode，没有 bump 与镜像时序；
-  体检 F 面比对分发源与用户级安装态。放进项目级 `.agents/skills/` 时宿主当场就认（当前会话的清单即时更新）。
-  代价：没有命名空间 —— `tdd`、`pr` 这类通用名装到用户级会遮蔽项目里的同名 skill。插件对纯 skill 只是多一层包装，
-  这正是 A′ 与 B 的分界。
+  来源、许可、哈希清单放 `docs/upstream/<名>/`。`cp -r` 到任何技能根即可用，不绑定 ZCode，没有 bump 与镜像时序
+  （放进技能根宿主当场就认，见 `zcode-host-internals` 第四节）；体检 F 面比对分发源与用户级安装态。
+  代价：没有命名空间 —— `tdd`、`pr` 这类通用名装到用户级会遮蔽项目里的同名 skill。要钩子或命令才走 B，这正是 A′ 与 B 的分界。
 - **B vendor 插件**（**带钩子或命令时才选**，本仓库实例 impeccable）：`plugins/<name>/` + 市场安装。插件级 hooks **免信任门槛**
   （项目级 hooks 要逐仓库信任 —— ZCode 已知坑）；与市场通道一致。代价是每改一处都要 bump、再等镜像与 GUI 更新。
 - **C 上游 PR**：给 provider 注册表加 zcode provider（约 10 行配置 + ZCode 发现规则文档）。
@@ -138,19 +136,16 @@ ZCode 用户级 priority 高于项目级/插件，静默遮蔽，症状「文件
 5. **适配层做预过滤时用否认表，不用白名单**：没把握（无扩展名、未知扩展名、信封解析不出）一律启动
    ——只会多扫，不会漏扫。**「引擎不扫哪些类型」要拿引擎量，不能按常理推**（2026-11-30 踩过，HANDOFF 第 36 段：
    首版把文档 / 数据 / 非界面源码列成「永远不扫」，依据只是「界面配置不会声明它们」这句推断；实测引擎的
-   `hook` 动词同样读项目配置里声明的扩展名，这类文件于是漏扫了三个 patch 版）。做法：用上游自己的配置机制
-   造夹具——声明一个名单上的扩展名，配一个带已知反模式的文件——直调引擎的 `hook` 动词看有没有输出
-   （跳过 = 没有任何输出；扫了 = 有 findings），再对照 wrapper 的决定，两边的结论写成对账用例。
+   `hook` 动词同样读项目配置里声明的扩展名，这类文件于是漏扫了三个 patch 版）。量法（造夹具、直调引擎、与 wrapper
+   对账）见 `regression-proof` 3b，那里也记着这次怎么量错的。
    名单上的类型放行前先查项目有没有声明它；查的范围取引擎行为的**超集**（引擎只读**项目根**的配置 ——
    cwd 下有 .git / package.json / .impeccable 之一就是项目根，否则取文件之上第一个这样的目录；项目根之外的
    文件不扫 —— wrapper 把文件所有祖先的声明都算上），这样顶多多启动一次。
-   **量引擎语义时，夹具要照真实信封摆**：cwd 放工作区根（带项目标记）、文件放子目录。11-30 第一版夹具把
-   cwd 摆到了文件所在目录，量出「配置取离文件最近的一份、与 cwd 无关」这个错结论，写进了三份文档，
-   到真实会话里探针不触发才发现。能读源码就读源码（`gh api` 取 `crates/hook/src/*.rs`，`ref` 用
-   `engine-v<版本>`）；量不准的地方用引擎自带的审计日志：设 `IMPECCABLE_HOOK_LOG=<文件>`，每次 hook 的
-   项目根、扩展名、跳过原因都会追加进去（`skipped: extension` / `outside-project`）。名单与上游扫描范围是两套实现守同一个不变量，
+   读上游源码用 `gh api` 取 `crates/hook/src/*.rs`，`ref` 用 `engine-v<版本>`；引擎自带的审计日志 `IMPECCABLE_HOOK_LOG`
+   把跳过原因记作 `skipped: extension` / `outside-project`。
+   名单与上游扫描范围是两套实现守同一个不变量，
    测试里留一份上游清单做对照，re-vendor 时更新（impeccable 实例：`hooks/lib/hook-core.mjs` +
-   `tests/impeccable-hook.test.mjs` + `tests/impeccable-declared-ext.test.mjs`，后者的文件头是引擎的实测语义）。
+   `tests/impeccable-hook.test.mjs` + `tests/impeccable-declared-ext.test.mjs`，后者的文件头是引擎的实测语义与对账用例）。
 
 ## 四、Windows + Git Bash wrapper 三坑（全部实测复现）
 
@@ -171,40 +166,41 @@ node wrapper spawn 启动器时：
 ## 五、环境陷阱
 
 - **钩子进程的 PATH ≠ Bash 工具的 PATH**（2026-11-30：按持久 PATH 仿真钩子环境实测）：ZCode 直接 spawn `"command": "node"`，
-  PATH 是 app 继承的**持久 PATH**（注册表 Machine + User），不带 Git Bash 的 `usr/bin`。本机持久 PATH 里
+  PATH 是 app 继承的**持久 PATH**（注册表的 Machine 与 User 两段都在），不带 Git Bash 的 `usr/bin`。两段的先后别按
+  注册表或 Bash 工具里的顺序推断 —— ZCode 启动 MCP 与 Bash 工具解析到的 npx 不是同一份，见 `npx-mcp-startup-failure`。
+  本机持久 PATH 里
   Git 只有 `D:\Env\Git\cmd`（无 `sh.exe`）⇒ 四节验证过的 `sh` 主路径在真实钩子里 ENOENT，impeccable 实际走
   `cmd.exe /c impeccable.cmd` 回退（上游注明未在 Windows 实机验证过的那支）。**在 Bash 工具里手跑钩子脚本，
   验证的是生产走不到的那条路。** 三步实证：
-  1. 查持久 PATH：PowerShell `[Environment]::GetEnvironmentVariable('Path','User')`（再查 `'Machine'`），`where.exe sh`；
+  1. 查持久 PATH：PowerShell 把两段都取出来，`[Environment]::GetEnvironmentVariable('Path','Machine') + ';' +
+     [Environment]::GetEnvironmentVariable('Path','User')`（拼接只是写法，不代表子进程里的先后；.NET 自动展开 `%VAR%`），`where.exe sh`；
+     逐目录查 `sh` 在不在时参数是 `-ErrorAction` —— 拼成 `-ErrorActionAction` 的话每个目录都报错，
+     而汇总仍打印「none」，看起来像通过；
   2. 仿真钩子环境看实际 spawn：把 `$env:Path` 换成上面的持久 PATH，带 `NODE_DEBUG=child_process` 跑钩子脚本、
      stdin 喂信封，看日志里拉起的是 `sh` 还是 `cmd.exe`；
-  3. 会话内真触发（runbook 第 7 步要这样做）：用 Write 工具在**项目内**被 ignore 的目录（如 `_probe/`）写一个带
-     已知反模式的界面文件（CSS 渐变文字 ⇒ `gradient-text`），工具结果里应出现
-     `PostToolUse:Write hook additional context`；再用引擎状态文件取证（`~/.impeccable/hook-claims/<新 pid>`、
-     项目 `.impeccable/hook.cache.json` 的 mtime）。
+  3. 会话内真触发（runbook 第 7 步要这样做）：探针怎么放怎么收见 `plugin-update-acceptance` ④「impeccable 的
+     PostToolUse」。这里特有的一路取证是引擎状态文件（`~/.impeccable/hook-claims/<新 pid>`、项目
+     `.impeccable/hook.cache.json` 的 mtime）。
   三个附带坑：**探针写在项目外（OS 临时目录）不触发** —— 真实 Write 没回上下文（11-30 两次复现：会话里往
   `%TEMP%` 写 `.css` / `.html`，工具结果都没有附加上下文），所以探针必须在项目内（引擎跳过项目根之外的文件）。
   这里原先还记着「手跑 `impeccable hook` 对全新临时项目连对照组 `.css` 也静默」——**同日稍后没有复现**：
   直调引擎、经 skill 的 sh 启动器都有输出。手跑的信封照真实的摆：`spawnSync` 的 `input` 喂、**cwd 设为项目根**
   （夹具根目录放一个 `.git` 标记，文件在它之下）、路径用正斜杠；把 cwd 摆到文件所在目录会量出错的语义（见三.5）。
-  手跑静默时先怀疑信封没拼对（Bash 工具里命令文本的反斜杠会被吃掉一层，`node -e` 里的正则也一样），
-  换成 `spawnSync` 重喂一次再下结论。在 `%TEMP%` 下手跑时，引擎的项目根是 `%TEMP%` 本身（那里有 `.impeccable/`），
+  手跑静默时先怀疑信封没拼对，换成 `spawnSync` 重喂一次再下结论（反斜杠的坑见 `zcode-host-internals` 第一节）。在 `%TEMP%` 下手跑时，引擎的项目根是 `%TEMP%` 本身（那里有 `.impeccable/`），
   缓存落在 `%TEMP%\.impeccable\hook.cache.json`，不在夹具目录里。
-  探针文件要用 Write 落盘（Mimosa 拦 Bash 直写源码）。
-  引擎回的 ignore 命令是 PowerShell 语法（`& '…\impeccable.cmd' …`），Git Bash 里照抄是语法错误 —— **去掉开头的 `&` 即可**，
-  路径、引号、`.cmd` 都不用动（2026-11-30 实测：改正斜杠、换 sh 启动器、加 `sh ` 前缀也都能跑，但不是必需）。
-  适配层文档要写明这点，否则用户照抄就卡住（见插件 README「设计钩子」）。
+  探针文件要用 Write 落盘（Mimosa 拦 Bash 直写源码，见 `mimosa-guarded-edits`）。
+  引擎回的 ignore 命令是 PowerShell 语法，别的 shell 里要换写 —— **适配层文档必须写明**，否则用户照抄就卡住；
+  各 shell 的写法见插件 README「设计钩子」，那是这个事实的唯一一份说明。
 - **发布 CDN 与 github.com 权限不同**：沙箱/CI 常放行 github.com（clone 可用）但拦
   `release-assets.githubusercontent.com`（release 下载必败）。诊断法：`curl -sIL` 跟 302。
   逃生口：`IMPECCABLE_BIN` / 源码 `cargo build --release -p <pkg>`（宽松 `channel = "stable"`
   不触发 rustup 下载；`RUSTUP_TOOLCHAIN=` 可绕 rust-toolchain.toml）。
-  2026-11-30 本机实测是另一种组合：`github.com` 直连超时 / 连接重置（`git clone`、WebFetch 都不通），
-  `api.github.com`、`codeload`、发布 CDN、npm 可达 —— 取件走零节的 API 路线，不必 cargo build。
+  2026-11-30 本机实测就是这一种（哪些域名通见项目记忆「本机环境」）：取件走零节的 API 路线，不必 cargo build。
 - **引擎落点与版本钉死**：impeccable 的引擎二进制在 `~/.impeccable/bin/<engine 版本>/`（不在插件缓存里），
   skill 的 `scripts/VERSION` 钉引擎版本 ⇒ 升 skill 必须同时拿到对应 engine；拿不到时启动器报错、wrapper
   如实传导非零退出码，PostToolUse 钩子每次编辑都会报。
-- **node 读 `/tmp` 不走 MSYS 翻译**（会解析成 `<盘>:\tmp`）：跨 bash/node 传路径用 `$TMP`/`process.env.TEMP`。
-- **description 250 字符截断**：ZCode 只注入前 250 字符，上游长 description 要确认触发词在前段
+- **description 250 字符截断**：截断的口径（description 与 `when_to_use` 合计）见 `zcode-host-internals` 第二节；
+  上游长 description 要确认触发词在前段
   （impeccable 恰好前 150 字符内含全部触发动词，可用）。反例 taste-skill 2.5.1：description 904 字符，
   触发句「Use this whenever you build, design, redesign…」在第 567 字符 ⇒ 自动触发弱化。
   vendor 铁律「SKILL.md 不改动」与此冲突时的取含：保持不改、接受弱化，靠显式调用（`$taste-skill` /
@@ -234,4 +230,4 @@ gh api "repos/<owner>/<repo>/releases?per_page=30" --jq '.[] | .tag_name + "  " 
 - **安装态不会自己消失**：用户在 Settings → Plugins 卸载之前它一直装着。`healthcheck` 的 B 面要容得下
   「已安装但仓库源已删」（2026-11-30 之前直接 `scandir` 抛 ENOENT，把 C–H 一起带走）。
 - 历史里的体积不会因删目录变小（taste-skill 的 35 MB 留在已推送的历史里）。已推送的历史不适用
-  `history-scrub-unpushed`。
+  命令 `/history-scrub-unpushed`。

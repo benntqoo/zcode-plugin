@@ -1,16 +1,23 @@
 ---
 name: npx-mcp-startup-failure
-description: 当某个用 npx 启动的 MCP server（如官方插件 jev-decisions 的 jev）在 ZCode 里每个会话都连接失败、stderr 报 npm enoent 读 _npx\<hash>\package.json 时使用。内容=怎么从 ZCode 日志追到 npm debug 日志的调用栈、为什么是两份 npm 共用一个缓存、「删缓存条目」要用对那份 npx 才有效、预热加两次握手的验证法、为什么修完要开新会话才算数。
-when_to_use: ZCode 日志里出现 `mcp.server.failed` 且该 server 的命令是 `npx`；或用户说某个插件的 MCP 工具不见了、连不上。
+description: ZCode 里经 npx 启动的 MCP server 每个会话都连不上时用：从 ZCode 日志追到 npm 的报错，认清是两份 npm 共用一个缓存，删对条目、用对那份 npx 预热并握手验证。
+when_to_use: 日志里出现 `mcp.server.failed` 且该 server 的命令是 `npx`；用户说某个插件的 MCP 工具不见了、连不上。
 license: MIT
 metadata:
   author: agent
-  version: 1.0.0
+  version: 1.1.0
 ---
 
 # 经 npx 启动的 MCP server 起不来
 
 2026-11-30 实证：jev-decisions 插件的 `jev` 在日志保留的七天里每个会话都失败、从未成功。
+
+## 日志里怎么看 MCP 连没连上
+
+`zcode-<日期>.jsonl` 里：连上看 `mcp.server.connected`，`context.mcpServerName` 形如 `plugin:<插件>:<server>`，
+按 `sessionId` 认会话；失败在 `mcp.server.failed`，`context.stderr` 是子进程自己的报错；`mcp.startup.completed` 的
+`toolCount` 是该会话的工具总数，前后两个会话一比就知道多出几个（11-30 实证，jev-decisions）。
+任何 MCP 连接失败都不在本会话重试，修完必须开新会话才算数（见下文「验证要开新会话」）。
 
 ## 追到调用栈
 
@@ -27,8 +34,11 @@ metadata:
 - 两份 npm 的 `_npx/<hash>` 是同一个目录：hash 算法相同（包规格的 sha512 取前 16 位）。
 - `D:\Env\nodejs` 自带的那份（10.9.2）没有「打标记」这一步，条目不带顶层 `package.json`；
   `AppData\Roaming\npm` 的那份（11.8.0）要读它来写 `_npx` 标记。
-- **谁用哪份看 PATH 顺序**：Git Bash 里 `which npx` 解析到 `D:\Env\nodejs`；桌面应用的 PATH 用户级在前，
-  ZCode 启动 MCP 时解析到 `AppData\Roaming\npm`。所以在终端里手跑 `npx …` 正常，不代表 ZCode 里正常。
+- **谁用哪份看 PATH 顺序**：Git Bash 里 `which npx` 解析到 `D:\Env\nodejs`；ZCode 启动 MCP 时解析到
+  `AppData\Roaming\npm`（2026-11-30 实测，证据是 npm debug 日志首行的 `npm-cli.js` 路径）。所以在终端里手跑 `npx …`
+  正常，不代表 ZCode 里正常。⚠️ 机制没查清（2026-12-01 复查时发现）：注册表里 `D:\Env\nodejs` 在 Machine 那段、
+  `npm` 在 User 那段，Bash 工具里的生效顺序也是 nodejs 在前 —— ZCode 给 MCP 子进程的 PATH 并不是简单的
+  「Machine 加 User」。别按注册表顺序推断，以日志为准。
 - 旧布局条目 + 11.8.0 = 崩，而且**不自愈**：它认为已经装好，不会重装。
 - 这类条目的 `node_modules/.bin` 往往也是空的，所以手工补一个 `package.json` 救不活，只能让它重装。
 

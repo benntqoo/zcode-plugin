@@ -26,6 +26,11 @@ cp subagents/<名字>.md <仓库>/.zcode/agents/          # 项目级：只在�
 装完开新会话。更新时重新复制。
 ⚠️ `~/.zcode/cli/agents/` 是子 agent 的运行输出目录，不是定义目录 —— 放那里不报错，只是找不到。
 
+两个安装位的来历（读自程序包）：用户级是 `<storage.dir>/agents/`，`storage.dir` 配在 `~/.zcode/cli/config.json`，
+缺省 `~/.zcode`，所以是 `~/.zcode/agents/`。项目级只认 `<仓库>/.zcode/agents/` 顶层的 `.md` / `.markdown`，
+**不**像 skill 那样从 cwd 向上逐层找，也没有 `.agents/` 回退；附加目录（additional directories）的 `.zcode/agents/` 也算，
+名字前加目录名。
+
 ## 当前收录
 
 | 文件 | 干什么 | 工具表 |
@@ -86,6 +91,12 @@ injectAgentsMd: true                 ← 仓库的 AGENTS.md 进它的上下文
 - **不钉模型。** 分发源里不写 `model` 与 `thoughtLevel`，装到哪台机器都跟随派发会话。想在本机固定模型，在设置页里选，
   那两行留在安装态里，不算与分发源分叉。
 - **子 agent 没有 Agent 工具**，不能再派子 agent；「不要再派」不用写进提示词。工具表的用处是把改动和联网的能力收窄到角色需要的范围。
+
+前言里宿主还会解析的键（`parseAgentProfileFromMarkdown`，界面上都没有控件）：`thoughtLevel`、`permissionMode`
+（default / acceptEdits / auto / bypassPermissions / dontAsk / plan；项目级定义里这一项被丢弃）、`maxTurns`、
+`memory`（`user|project|local`）、`disallowedTools`、`skills`、`mcpServers`。另外三条：`name` 只允许字母、数字、连字符
+（设置页的校验）；应用自己保存时把 `name`、`description` 写成双引号字符串；宿主启动时会就地规范化 `model:` 一行的写法
+（原子替换，其余内容不动），不用管。
 - **后台运行不是 agent 的属性**，是派发时决定的（在会话里说「后台运行」）。`background` 键会被读进去，但没有逻辑用它。
 - 内置类型 `general-purpose` 与 `Explore` 的名字不能占用。插件自带的 agent 当前调不到，所以定义只能这样手工分发。
 
@@ -117,6 +128,8 @@ Settings → 子智能体（Subagents）。表单只有七项，与文件里前�
 界面上**没有**的键：权限模式、最大轮数、禁用工具、技能、后台运行。文案表里有这些词条，但这个版本的表单没有使用它们，
 属于没做完的功能。它们只能在文件里写；界面再次保存时会从原文件带过去，不会丢。
 设置页不支持建工作区级的 agent，用户级也「仅支持桌面端」。
+列表分三组：「已安装」（用户级）、「插件子智能体」、「内置子智能体」；「打开用户子智能体目录」打开的就是 `~/.zcode/agents/`。
+在表单里保存 = 往那里写一个 Markdown 文件，与手工放文件等价。
 
 ## 分发源与安装态
 
@@ -172,7 +185,9 @@ tools: [Read, Skill]
 - 回到旧会话再发一条消息，会不会读到改过的定义。这里一律要求开新会话。
 - `background` 键：宿主和桌面应用的代码里都没找到读它的地方，按「无效」对待。升级后如果设置页出现了这个开关，以界面为准。
 - `permissionMode`、`maxTurns`、`disallowedTools`、`skills` 这四个键：解析代码认它们，但四个角色都没用到，没有实测效果。
-- 插件自带的 agent 为什么调不到：设置页说会加载，运行时找不到，原因没查明。
+- 插件自带的 agent 为什么调不到：设置页说会加载，运行时找不到，原因没查明。读到的线索：启动流程里确实有把它们并进
+  可用列表的代码（`loadPluginAgentTemplates` → `resolvePluginAgentProfiles`），但两轮探针（新会话里同样）里 `visual-judge`
+  与 `pdf:visual-judge` 都报 not found；官方 `diagnosing-plugins` 的说法是清单的 `agents` 字段「记录但不执行」。
 
 ## 移植到别的 agent
 

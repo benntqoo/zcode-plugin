@@ -1,11 +1,11 @@
 ---
 name: plugin-update-acceptance
-description: 当本地市场的插件（skill-forge / memory-loop / project-guardrails / impeccable）在 GUI 里更新或重装后、要验证新版本是不是真的生效，或体检 A 面绿、B 面红时使用。内容=四层验收各看什么（体检 → ZCode 日志 → 安装态直调 → 真实会话探针）、日志能证明什么不能证明什么、三条探针怎么放怎么收（deny、PostToolUse、项目声明过的扩展名）、同版本号下的陈旧快照怎么判、哪些入口在真实会话里验不到。
-when_to_use: 账本里有「某插件在 GUI 里更新并验证」这类行；用户说「插件已更新，可以测试验证了」；或体检 A 面全绿而 B 面红。
+description: 本地市场的插件在 GUI 里更新或重装后，验证新版本是不是真的生效时用：体检、ZCode 日志、安装态直调、真实会话探针四层验收各看什么，同版本号下的陈旧快照怎么判。
+when_to_use: 用户说「插件已更新，可以测试验证了」；体检版本面对上而安装缓存面红；要判断装进去的是不是半成品快照。
 license: MIT
 metadata:
   author: agent
-  version: 1.5.4
+  version: 1.6.0
 ---
 
 # 插件 GUI 更新后的验收
@@ -18,7 +18,7 @@ metadata:
 | ① 体检 | 文件对不对 | `node scripts/healthcheck.mjs` | 八面全绿。A 版本三方对账（manifest = marketplace = 激活）、B 安装缓存逐字节。B 绿之后，回归套件跑的仓库源就等于安装态；A 绿 B 红见下节 |
 | ② ZCode 日志 | 新会话加载的是不是新的、钩子有没有失败 | `node scripts/accept-plugin-update.mjs` 的 B 面 | 插件解析 `diagnosticCount` 为 0、开场上下文 `written`、没有 `hook.run.failed`、每次已完成的工具调用都留下了各钩子的放行行。更新之后还没有会话记录时它标「跳过」—— 新开或恢复一次会话再跑 |
 | ③ 安装态行为 | 各入口在安装态上的行为 | 同一个脚本的 C 面（仓库里按路径 spawn 入口的测试跑在安装缓存上）、D 面（impeccable 两条启动分支与预过滤）；`--workspace <目录>` 顺带看某个仓的开场上下文 | 全绿。B 面红时，C 面红的就是安装态缺的行为 |
-| ④ 真实会话探针 | 宿主 → 钩子 → 宿主这条回路 | 三条探针（见下） | 工具结果里的拒绝理由 / 附加上下文 |
+| ④ 真实会话探针 | 宿主 → 钩子 → 宿主这条回路 | 探针与取证法（见下） | 工具结果里的拒绝理由 / 附加上下文 |
 
 ## A 绿、B 红：同版本号下的陈旧快照（2026-11-30 实证，pg 1.1.12）
 
@@ -44,8 +44,7 @@ metadata:
 （当时 OpenScriptWriter 的那一行还带着「活账本 117 KB(5 死行)」）。
 
 **修法**：再 bump 一次（四处一起动），GUI 里刷新市场后更新；不要手改缓存。复测 = 体检八面全绿 +
-`node scripts/accept-plugin-update.mjs` PASS。刷新动作在 `zcode-*.jsonl` 里没有事件，别去 `find ~/.zcode` 找
-（目录太大，会超时）；窗口内 `bootstrap.app.startup.*` 的时间只作旁证。
+`node scripts/accept-plugin-update.mjs` PASS。刷新动作在 `zcode-*.jsonl` 里没有事件，别去 `find ~/.zcode` 找（原因见项目记忆「本机环境」）；窗口内 `bootstrap.app.startup.*` 的时间只作旁证。
 
 **bump 之后又动了插件目录时自查**：看镜像目录里该插件的 `plugin.json` —— 版本还是旧的 = 尚无带新版本号的快照，
 接着改；已是新的而工作树还在变 = 半成品快照已存在，收尾时再 bump 一次。
@@ -63,15 +62,13 @@ B 面就是按这些事实写的；判据本身由 `tests/acceptance.test.mjs` �
 不让「没出现过」等于「没问题」。
 日志正文不含脚本路径，「加载的是新版本」靠激活清单的 `installPath` 加插件解析事件的时间来闭合。
 落盘有约一分钟的延迟，刚发生的事查不到先别下结论。
-**MCP server 连没连上**（11-30 实证，jev-decisions）：找 `mcp.server.connected`，`context.mcpServerName` 形如
-`plugin:<插件>:<server>`，按 `sessionId` 认会话；失败在 `mcp.server.failed`，`context.stderr` 是子进程自己的报错；
-`mcp.startup.completed` 的 `toolCount` 是该会话的工具总数，前后两个会话一比就知道多出几个。npx 型 server 连接失败后
-不会在本会话重试——修好之后必须开新会话才算数。
+**MCP server 连没连上**：日志里看哪几个事件、怎么按会话认，见 `npx-mcp-startup-failure`「日志里怎么看 MCP 连没连上」；
+修完为什么必须开新会话，见同文「验证要开新会话」。
 每条放行记录的 `durationMs` 是宿主侧端到端的钩子耗时（含进程启动）—— 文档里的钩子性能数字从这里取，别用单次手测
 （复核命令见仓库 `CONTRIBUTING.md`「async: true 的真实语义」一节）。
 
-**恢复的会话也会换上新钩子**（11-30 实证）：插件 README 说「hook 配置在会话启动时快照，运行中的会话不热加载」
-（根 README 与 CONTRIBUTING 的同一说法已在当天改正）。实测用户在 GUI 更新插件后**回到原会话发一条消息**，会话走的是
+**恢复的会话也会换上新钩子**（11-30 实证）：当时几份文档写着「hook 配置在会话启动时快照，运行中的会话不热加载」
+（2026-11-30 至 12-01 已全部改成「会话启动或恢复时加载」）。实测用户在 GUI 更新插件后**回到原会话发一条消息**，会话走的是
 resume —— 日志里有一整套 `bootstrap.app.startup.*`（含 `plugins.completed`）和 `session.resumed`，进程轮询抓到
 PostToolUse 钩子的命令行已经指向新版本的安装目录。当天的日志里 12 次会话恢复，60 秒内都跟着一次插件重新解析，没有例外。
 开场注入也一样：这几个插件的 SessionStart 钩子 matcher 都含 `resume`，恢复时会重新注入（12:06Z 实证：
@@ -85,31 +82,28 @@ PostToolUse 钩子的命令行已经指向新版本的安装目录。当天的�
 
 - **C 面怎么跑在安装态上**：仓库里「按路径取入口、再 spawn」的测试，入口路径都经 `tests/support/plugin-file.mjs` 的
   `pluginFile(import.meta.url, …)` 取；带着 `ACCEPT_INSTALLED=1` 它就把路径改指激活清单里该插件的 `installPath`。
-  所以夹具只有一个真源，新写这类测试时照这个写法取入口，C 面靠这个调用形式发现它们（注释和用例标题里别照抄这串字面量）。
+  所以夹具只有一个真源，新写这类测试时照这个写法取入口，C 面靠这个调用形式发现它们（按文件内容做发现的规则会连
+  注释和用例标题一起算，见 `regression-proof` 2b）。
   直接 import 的纯函数仍取仓库源，由 B 面的逐字节比对担保。
 - **fail-open（六个入口）**：`tests/hook-fail-open.test.mjs` —— 对照组证明夹具走到了目标代码；故障组用 `--import`
   预载补丁在目标路径上抛错，并断言标记文件存在。故障组同时断言遥测行是 `fail_open`、带错误摘要 —— 兜底之后进程
-  exit 0，ZCode 日志里没有它的条目，这一行是唯一痕迹。遥测目录是从 home 推出来的常量：测试把钩子进程的
-  `HOME` / `USERPROFILE` 指到临时目录来接住它，并把 `PLUGIN_TELEMETRY` 显式打开（体检和 CI 会带着 `=off` 起测试）。
+  exit 0，ZCode 日志里没有它的条目，这一行是唯一痕迹。遥测测试的环境怎么搭（home 指到临时目录、`PLUGIN_TELEMETRY`
+  显式打开）见 `regression-proof` 2c。
 - **留基线、看转绿**：再 bump 之前先跑一次 C 面，记下哪几条红；更新后再跑，那几条应当转绿、其余不动。
 - **现成的区分性用例**：README 示例规则（Write + `\.env$` + ask）带 `content` 的写入 —— pg 1.1.13 及以前的安装态不命中
   （各字段拼成一整段，`$` 只锚在最后），1.1.14 起命中。它在 `tests/guard-per-field.test.mjs` 里，C 面自动覆盖。
-- **impeccable 两条分支**（D 面）：钩子进程继承的是桌面应用的持久 PATH（注册表 User + Machine），不是 Git Bash 的。
-  持久 PATH 上没有 `sh` 时第一项启动尝试 ENOENT，走 `cmd.exe` 回退。D 面对两份 PATH 各跑一次，先看
+- **impeccable 两条分支**（D 面）：D 面对两份 PATH（Git Bash 的、桌面应用的持久 PATH）各跑一次，先看
   `spawn('sh', ['-c','exit 0'])` 起不起得来（包装器自己就是这一步），再让真引擎扫一份带渐变文字的 CSS。
-  持久 PATH 的字面值用 PowerShell 取：`[Environment]::GetEnvironmentVariable('Path','Machine') + ';' +
-  [Environment]::GetEnvironmentVariable('Path','User')`（.NET 自动展开 `%VAR%`）。
-- **持久 PATH 上有没有 `sh`**：要逐目录查时参数是 `-ErrorAction`，别拼成 `-ErrorActionAction`
-  ——拼错时每个目录都报错，而汇总仍打印「none」，看起来像通过。
+  为什么是这两份、持久 PATH 怎么取、逐目录查 `sh` 时的参数坑，见 `upstream-skill-port` 第五节。
 - **给验收工具自己做反向检验**：`--manifest <假清单>` 指向一份把某插件改指到坏拷贝上的清单，该红的面要红、
-  别的面不受牵连。假的安装态要用**完整的插件目录**（遥测里的插件名取自它），依赖 HOME 的东西（日志、引擎缓存）别动。
+  别的面不受牵连。夹具怎么摆（完整的插件目录、别动 HOME）见 `regression-proof` 2b。
 - **临时的内联脚本别走 heredoc**：正文里带源码文件名会被 Mimosa 连坐（见 `mimosa-guarded-edits`）。能用常驻脚本就别再写一次性的。
 - **夹具的期望值别靠数**：断言「声明数 = 列出数 = 夹具行数」，行数由夹具数组给出。
 - **喂 stdin 的 payload 必须是合法 JSON**：非法 JSON 会被入口当成空 payload、静默放行——症状是空输出 + exit 0，
-  和「没配规则」「仓库不合格」无法区分。经 Bash 工具传命令时反斜杠要多转一层（`D:\x` 要写成 `D:\\\\x`）；
-  最稳的是 `spawnSync` 的 `input: JSON.stringify(payload)`。所有入口都空时先怀疑 payload，别去翻仓库。
+  和「没配规则」「仓库不合格」无法区分。怎么喂见 `zcode-host-internals` 第一节（`spawnSync` 的 `input`，别手拼转义）。
+  所有入口都空时先怀疑 payload，别去翻仓库。
 
-## ④ 三条探针
+## ④ 探针与取证法
 
 **guardrails 的 deny**：用 Write 放一份临时的 `.agents/guardrails.json`，只含一条规则——`tool: Bash`、
 `pattern` 是一个独特的哨兵串、`action: deny`。发一条 `echo <哨兵串>`，预期工具结果是 `[guardrails] <理由>`，
@@ -122,8 +116,14 @@ PostToolUse 钩子的命令行已经指向新版本的安装目录。当天的�
 放规则文件那次 Write 顺便是预过滤的观察点：`.json` 在引擎默认跳过的名单上（本仓没有在 `detector.extensions`
 里声明它），工具结果里不该有 impeccable 的附加上下文。
 
-**impeccable 对「项目声明过的扩展名」（4.12.3 起）**：声明必须放在**工作区根**的 `.impeccable/config.json` ——
-引擎只读项目根的配置，而 ZCode 信封的 cwd 就是工作区根（11-30 踩过：放在被忽略目录的子目录里，wrapper 放行了、
+**`context[]` 注入**（2026-12-01 验证过，不需要批准）：用 Write 放一份只带 `context` 的 `.agents/guardrails.json`
+（不带 `rules`，不影响工具调用），用 CreateSession 另开一个会话，让它不调工具、只回答「上下文里有没有以 `[guardrails]`
+开头的一段；有就逐字抄出第一行」。出现 `[guardrails] 本项目约定（…/.agents/guardrails.json）:` 即生效。测完删文件，
+`git status` 核对没有残留，探针会话归档。
+
+**impeccable 对「项目声明过的扩展名」（4.12.3 起）**：声明必须放在**工作区根**的 `.impeccable/config.json`
+（引擎只读项目根的配置，项目根怎么判定见 `upstream-skill-port` 三.5；ZCode 信封的 cwd 就是工作区根。
+11-30 踩过：放在被忽略目录的子目录里，wrapper 放行了、
 引擎也被启动了，但引擎自己跳过，工具结果里什么都没有）。做法：
 
 1. 先看工作区根有没有 `.impeccable/config.json`；有的话先读内容，测完**原样恢复**。
@@ -163,7 +163,6 @@ finding 是有意的夹具：不修、不写 ignore；探针子目录测完删�
   **下一轮开头的附加上下文**出现 —— 收尾消息像是「走通了非显然的流程」时，下一轮能看到它那段沉淀判断
   （11-30 实证一次，安装态 1.1.9）。
 - **compact 重注入**（skill-forge 的规则补刀）：要等上下文压缩。
-- **`context[]` 注入**：要带着规则文件开新会话。
 - **`ask`**：会弹权限确认，打断用户。要验的只是「规则在真实回路里命不命中」，就用同形态的 deny 规则代替 ——
   判定是同一段逻辑，只是输出不同（11-30：`Write` + `\.zq9probe$` 的 deny 规则，带内容的写入被拒，删规则后放行）。
 

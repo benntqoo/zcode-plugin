@@ -1,10 +1,10 @@
 ---
 name: zcode-host-internals
-description: ZCode 宿主内部机制的事实与核实法：自定义子 agent 怎么定义、放在哪、哪些字段生效、插件自带的 agent 能不能调；skill 清单每轮注入的预算（metadataBudget）怎么记账、超限怎么降级、怎么估算。文档没写或与实测不符、要判断某流程做成 skill / 命令 / 子 agent、要给 skill 库算上下文成本时使用。
-when_to_use: 要在 ZCode 里定义子 agent（Agent 工具的 subagent_type）；插件里放了 agents/ 却调不到；skill 数量逼近预算或清单只剩名字；官方 zcode-guide 的说法与实测对不上、要从程序包读出真值；整包 vendor 上游 skill 集之前算成本。
+description: 改 skill 清单预算、定义子 agent、查宿主对 frontmatter 与钩子的真实行为时用：ZCode 宿主内部机制的读法与实测事实 —— 清单预算怎么记账与估算、子 agent 怎么核实、skill / 命令 / 子 agent 怎么选。
+when_to_use: 文档没写或与实测不符、要从程序包读出真值；skill 数量逼近预算或清单只剩名字；插件里的 agents/ 调不到；vendor 上游 skill 前算成本。
 metadata:
   author: agent
-  version: 1.0.7
+  version: 1.1.0
 ---
 
 # zcode-host-internals — ZCode 宿主内部机制
@@ -39,12 +39,13 @@ metadata:
   console.log(s.slice(i, i + 2600).replace(/\s+/g, ' '));
   ```
 
-- **脚本里别写双反斜杠**。Bash 工具会把 heredoc 里的 `\\` 吃成 `\`（单个的不受影响），正则当场语法错。
-  要替换反斜杠用 `split(path.sep).join('/')`。带 `/tmp` 的路径传给 node 前先 `cygpath -m`。
-  拼进 `new RegExp('…')` 的转义同样中招（12-01 又踩一次）：要用反斜杠就 `String.fromCharCode(92)` 拼，或写成正则字面量。
+- **脚本里别写双反斜杠**（几份技能里只在这里记）。Bash 工具会把 `\\` 吃成 `\`（单个的不受影响），正则当场语法错。
+  要替换反斜杠用 `split(path.sep).join('/')`；拼进 `new RegExp('…')` 的转义同样中招，要用反斜杠就 `String.fromCharCode(92)` 拼，
+  或写成正则字面量。带 `/tmp` 的路径传给 node 前先 `cygpath -m`（node 不认 MSYS 的 `/tmp`）。给钩子喂 JSON payload 也一样：
+  最稳的是 `spawnSync` 的 `input: JSON.stringify(payload)`，别在命令文本里手拼转义。
 - **界面文案表里有词条 ≠ 表单里有这个控件**。i18n 键在文案表里每种语言出现一次，表单代码里引用它才算数。
-  核法：按字节定位键名，数它出现在文案表区间之外的次数 —— 0 次就是没做完的功能留下的死词条（12-01：
-  `settings.subagents.form.background.*`、`permissionMode`、`maxTurns`、`disallowedTools`、`skills` 五个键都是 0 次）。
+  核法：按字节定位键名，数它出现在文案表区间之外的次数 —— 0 次就是没做完的功能留下的死词条（12-01 的实例是
+  `settings.subagents.form.background.*`；整份死词条清单与它说明的问题见 `subagents/README.md`「在设置页里改」）。
 - **只读已知路径**，别对 `~/.zcode` 全盘 grep（很大，跑不完）。
 - **读到代码 ≠ 这个会话能用**。静态读到的分支可能没接上（三节的插件 agent 就是）。
 - **规划模式下宿主连子 agent 的 `node`、`gh`、`git` 一并拦**，只放行 `ls`、`find`、`grep`。要跑代码才能定的核实，
@@ -82,6 +83,11 @@ metadata:
   - 250 是 `description` 加 ` - ` 加 `when_to_use` 的**合计**，不是各自 250；截断处补 `...`。
   - **文件路径计入**。插件 skill 的缓存路径 100 字符上下，一条写满的插件 skill 约 370 字符，用户级 skill 约 300。
   - 插件 skill 的限定名是 `插件名:skill名`，另带 ` (also loadable as <skill名>)` 后缀。
+  - `name` / `description` / `when_to_use` 的值两头是成对引号时宿主先剥掉（`parseScalar`）；description 的 1024 上限
+    也按剥完算。2026-12-01 更正：此前说「宿主不去引号」，说反了。
+- **frontmatter 的硬规则**（`NodeSkillAdapter`，读自程序包）：顶层键只认五个 —— `name` / `description` / `when_to_use` /
+  `license` / `metadata`。多出来的键不丢技能，只让 `/skill <名>` 检查输出里的 `safeToAutoLoad` 变 no（没做探针）。
+  有 frontmatter 而 `name` 或 `description` 缺失、或 description 超过 1024 字符 → 整条丢弃，不是截断。
 - **降级是整份一起**（`buildSkillsContent`）：总长超预算，整份清单换成 `- <限定名> (file: <路径>)`，所有 skill 同时
   丢描述 —— 不是逐条截断，也没有告警。这就是「超预算后只剩名字、自动触发率骤降」的悬崖。
 - **增量过同一道闸**：清单按每行指纹去重，会话中途新增或改动的 skill 另发一份小清单，按同一预算判断。
@@ -91,64 +97,26 @@ metadata:
 - **估算用** `plugins/skill-forge/scripts/skill-budget.mjs`（`/skill-audit` 调的就是它）。能算准的是用户级、项目级、
   从市场安装的插件；**算不准的是应用自带的内置插件** —— 哪些内置插件启用中，磁盘上没有名单（插件注册表只记
   从市场安装的；缓存目录里留着早已不启用的旧版本）。脚本把内置部分按「应用自带且未被显式停用」计入，作为上限报出，
-  并拿日志里的 `skillRootCount` 自检。2026-12-01 用本会话的真实清单校准：上限扣掉自检指出的未启用条目后，
-  与真值差 1 个字符。
+  并拿日志里的 `skillRootCount` 自检 —— 多出的是没启用的插件**根**，一个根可以带好几条，根数不等于条目数。
+  2026-12-01 用真实清单校准：上限扣掉没启用的条目后差 1 个字符，差的是没剥的引号；同日已让取值处按宿主剥成对引号，
+  更正后没有重新逐字符对账。那个会话拿自己的清单对出：脚本 53 条里有 4 条当次没注入，扣掉后约 1.70 万字符。
 - `--cost <目录,…> --as <插件名>` 给候选估价，按候选**此刻所在的路径**计；装成插件后换成缓存路径，长短不同。
+  `--lint` 按上面的硬规则逐条体检（字符数、顶层键、会不会被丢弃）。技能根有四个：用户级 `~/.zcode/skills/` 与
+  `~/.agents/skills/`，项目级 `.zcode/skills/` 与 `.agents/skills/` —— 查同名遮蔽时四个都要列，少列一个就是空对空。
 
 ## 三、自定义子 agent
 
-- **调用**：Agent 工具的 `subagent_type` 填 profile 的 `name`。内置保留名只有 `general-purpose`、`Explore`。
-- **探针**：填一个不存在的名字，宿主回 `Agent type 'X' not found. Available agents: ...` —— 这行报错就是「当前有哪些
-  类型」的实测，不花 token。定义在**会话启动时**读取：放好定义后本会话仍然找不到，要用 CreateSession 另开一个会话再探
-  （测完归档）。让探针自述它能调用的工具，白名单是否生效一次看清。
-- **放哪**（`resolveUserSubagentRoot` / `loadZCodeAgentProfiles`，探针实证）：
-  - 用户级：`<storage.dir>/agents/*.md`。`storage.dir` 配在 `~/.zcode/cli/config.json`，缺省 `~/.zcode`，所以是
-    **`~/.zcode/agents/`**。⚠️ 不是 `~/.zcode/cli/agents/` —— 那里放的是子 agent 的运行输出（`sess_*/`），放错位置
-    不报错、只是找不到（2026-12-01 探针：第一版就放错了）。
-  - 项目级：`<工作区>/.zcode/agents/*.md`，另加附加目录的 `.zcode/agents/`（名字前加目录名）。设置页不支持建
-    工作区级的（「暂不支持工作区级创建或编辑」），手工放文件可以。
-  - 只认顶层 `.md` / `.markdown`。**不**像 skill 那样从 cwd 向上逐层找，**没有** `.agents/` 回退。
-- **前言键**（`parseAgentProfileFromMarkdown`）：必填 `name`、`description`，缺一个整条被丢、不报错。
-  可选 `model`（`inherit` = 跟随会话模型；否则写 `提供方/模型名`）、`thoughtLevel`、`color`（red / blue / green / yellow /
-  purple / orange / pink / cyan）、`permissionMode`（default / acceptEdits / auto / bypassPermissions / dontAsk / plan；
-  项目级定义里这一项被丢弃）、`maxTurns`、`memory`（`user|project|local`）、`tools`、`disallowedTools`、`skills`、
-  `background`、`injectAgentsMd`、`mcpServers`。
-  - `tools` 必须是**列表**：`tools: [Read, Bash]`。写成 `tools:` 后面空着等于继承全部。
-  - 白名单生效，**没列的就没有，`Skill` 也在其列**（四个真实子 agent 的自述）：`tools: [Read, Bash]` 的只有
-    Bash、Read 加宿主给的 `RespondToCoordinator`；`tools` 里有 `Skill` 的才有 Skill 工具。
-  - 不写 `tools` = 继承全部：你装的所有 MCP 工具的定义都进它的上下文。实测同一个三行问题，「默认全部」的子 agent
-    用了约 5.6 万 token，受限的约 6 千 —— 默认全部不是省事，是每次派发都先付这笔钱。
-  - 子 agent 没有 Agent 工具，不能再派子 agent；后台运行不是定义的属性，是派发时决定的（Agent 工具的后台参数）。
-    文件里的 `background` 键宿主会解析，但宿主核心与桌面应用里都没找到读它的地方，按无效对待。
-  - `injectAgentsMd: true`（界面的默认）时仓库的 AGENTS.md 会进子 agent 的上下文（自述里抄出了第一行）。
-  - `name` 只允许字母、数字、连字符（设置页的校验）。应用自己保存时把 `name`、`description` 写成双引号字符串。
-  - 宿主启动时会就地规范化定义文件里 `model:` 一行的写法（原子替换，其余内容不动），不用管。
-- **设置页**：Settings → 子智能体（Subagents）→「新建子智能体」。表单**只有七项**：名称、描述、颜色标记、模型
-  （右侧推理档位）、可用工具、注入 AGENTS.md、系统提示词。模型选「继承默认」（中文界面文案）= 文件里不写模型行，
-  跟随派发会话；选了具体模型就固定成那个并带 `thoughtLevel`。
-  可用工具是二选一：「默认所有权限」不写 `tools`；「自定义可用工具」写 `tools:` 清单，能勾的固定九项
-  （Read、Grep、Glob、Bash、Edit、Write、WebFetch、WebSearch、TodoWrite），**没有 `Skill`**。
-  文件里已有、不在清单里的工具名，界面保存时原样保留。**`Skill` 只能在文件里给**：直接在文件里写 `tools:` 清单
-  （12-01 实测：`Read`、`Edit`、`Write`、`Bash`、`Skill` 在新会话里生效，自述工具恰为这五个加协调工具；用户确认界面上做不了）。
-  「自定义」下全部不勾，保存出来等于「默认所有权限」。
-  ⚠️ `permissionMode`、`maxTurns`、`disallowedTools`、`skills`、`background` 在**界面上没有控件**：文案表里有词条，
-  但这个版本的表单代码没有引用它们（12-01 踩过：把文案表当成表单字段，手册多列了五项）。只能在文件里写，
-  界面再保存时会从原文件带过去。
-  「打开用户子智能体目录」打开的就是 `~/.zcode/agents/`。保存 = 往那里写一个 Markdown 文件，与手工放文件等价。
-  分组：「已安装」（用户级）、「插件子智能体」、「内置子智能体」。
-- **插件自带的 agent 现在调不到**（两轮探针，新会话里同样）：`visual-judge` 与 `pdf:visual-judge` 都报 not found，
-  可用类型里只有内置名加用户级的那个。设置页文案说「插件 profile 来自已启用插件」，启动流程里也确实有把它们并进
-  可用列表的代码（`loadPluginAgentTemplates` → `resolvePluginAgentProfiles`），但运行时就是找不到，原因未查明。
-  官方 `diagnosing-plugins` 的说法是清单的 `agents` 字段「记录但不执行」。⇒ 要做子 agent，只能落在用户级或项目级目录。
-- **分发源在仓库 `subagents/`**（一个角色一个文件，复制到 `~/.zcode/agents/` 即可用，不必过设置页）。
-  怎么装、怎么验收、排错、文件写法都在 `subagents/README.md` —— 那是这个主题唯一的一份说明，
-  别处的说法都是指向它的。体检 F 面比对分发源与安装态，模型与推理档位两行除外；
-  `tests/subagents.test.mjs` 守着分发源的规格。
-- **未实测**：回到旧会话再发一条消息会不会读到改过的定义（手册里一律要求开新会话）；`injectAgentsMd` 关掉时
-  子 agent 上下文里还有没有 AGENTS.md；`permissionMode`、`maxTurns`、`disallowedTools`、`skills` 的实际效果；
-  `Grep`、`Glob` 勾了之后子 agent 没有报出这两个工具，可能不是给子 agent 的真实工具。
-- **问 agent 自己最快**：定义文件只是声明，实际生效的是宿主解析后的结果。直接派它、不让它调工具、只让它自述
-  「能调用的工具名 / 上下文里 AGENTS.md 的第一行 / 有没有 Skill 工具」，三行就够，比读代码可靠。
+写法、安装、设置页、验收、排错与「没有验证过的」清单，**唯一的一份说明是 `subagents/README.md`**；这里只留怎么核实。
+
+- **调用**：Agent 工具的 `subagent_type` 填 profile 的 `name`。
+- **探针一，有哪些类型**：填一个不存在的名字，宿主回 `Agent type 'X' not found. Available agents: ...` ——
+  这行报错就是「当前有哪些类型」的实测，不花 token。
+- **探针二，定义有没有被读进来**：用 CreateSession 另开一个会话再探（测完归档）。定义是会话启动时读的，这与 skill
+  相反（skill 放进技能根当前会话就认，见四节）；什么时候必须新会话，结论在 README 开头的对照表。
+- **探针三，声明有没有生效**：定义文件只是声明，实际生效的是宿主解析后的结果 —— 问 agent 自己比读代码可靠。
+  让它不调工具、只自述三行，写法见 README「装完先验收」。
+- **读代码时**：用户级目录由 `resolveUserSubagentRoot` 解析，定义由 `loadZCodeAgentProfiles` / `parseAgentProfileFromMarkdown`
+  解析；插件自带 agent 的那条链与它调不到的线索，在 README「没有验证过的」。
 
 ## 四、skill、命令、子 agent 怎么选
 
@@ -160,12 +128,13 @@ metadata:
 
 - 上游 skill 用 `disable-model-invocation: true` 表达「只能人调」，ZCode 忽略这个字段 —— 照搬会让编排流程变成
   模型可自动触发，还白占预算。对应物是**命令**：正文直接写进命令，要调模型可触发的 skill 就写「调 Skill 工具，名字是 X」。
-  实例：`skills/` 下来自 mattpocock/skills 的 11 条（上游 27 条里只搬模型可调的）。
+  实例：`skills/` 下来自 mattpocock/skills 的那批（只搬了模型可调的，取舍见 `upstream-skill-port` 二节 A′）。
+  仓库自己的实例：`history-scrub-unpushed` 原是 skill（改写 git 历史的多步流程），2026-12-01 按这条改成了命令
+  `.zcode/commands/history-scrub-unpushed.md` —— 项目级命令目录默认被 `.gitignore` 的 `.zcode/*` 吃掉，要放行。
 - **纯 skill 不需要插件。** 标准的 skill 目录放进任何技能根，宿主当场就认：2026-12-01 实测把 11 条放进项目级的
   `.agents/skills/`，当前会话的清单立刻多出 11 行，Skill 工具加载 `tdd` 成功、旁支文件路径正确。插件对纯 skill
   只是多一层包装，外加命名空间（`插件名:skill名`）和一套 bump / 镜像时序。注意这与子 agent 相反：agent 定义要新会话才读。
 - 依赖只能单向：skill 与子 agent 调不到命令，命令可以调 skill。两个命令共用的参考文档放普通文件，互相指路径。
 - 访谈、确认测试缝这类**要用户在环**的流程不适合子 agent；评审、调研、自包含的实现票适合。
 - **工具表是硬约束，提示词不是**。「不许再派子 agent」写进提示词会被无视（上游 code-review、research 都出过递归
-  扇出）；写进 `tools` 白名单（里头不给 Agent）才是宿主层的防线。ZCode 的子 agent 本来就没有 Agent 工具；
-  工具表在这里的用处是把改动和联网的能力收窄到角色需要的范围，并避免「默认全部权限」把所有 MCP 工具的定义带进上下文。
+  扇出）；写进 `tools` 白名单（里头不给 Agent）才是宿主层的防线。工具表的成本与取舍见 `subagents/README.md`「文件怎么写」。

@@ -5,7 +5,7 @@ when_to_use: Mimosa 插件启用着，且要 cp / 重定向写 .py 等源码文�
 license: MIT
 metadata:
   author: agent
-  version: 1.5.0
+  version: 1.5.1
 ---
 
 # Mimosa 钩子开着时改文件
@@ -36,8 +36,8 @@ Mimosa 的 PreToolUse 钩子会扫 Bash / Write / Edit。它按**命令文本的
 两种写法不算「从环境变量流进来」（11-30 实证，三个验收脚本用 Write 写都没被标）：落盘路径来自
 `mkdtempSync(join(tmpdir(), …))`；环境变量只放进子进程的 `env`、不当路径用。要验证「安装态」时，把安装路径
 写死成常量，读激活清单只为核对版本与路径相符，别让清单里的值直接当路径去 spawn。
-vendored 的上游文件（`.md` / `.js` / `.json`）用 `cp -r` 整目录覆盖进仓库不被拦（11-30 实证），
-覆盖后用 `git hash-object --no-filters` 逐个对上游树的 sha 收尾。
+vendored 的上游文件（`.md` / `.js` / `.json`）用 `cp -r` 整目录覆盖进仓库不被拦（11-30 实证）；
+取件时怎么逐个对上游的 sha 见 `upstream-skill-port` 零节；覆盖后靠 `docs/upstream/<名>/VENDORED.sha256` 与守卫测试收尾。
 
 ## 把一份脚本同步到第二个位置
 
