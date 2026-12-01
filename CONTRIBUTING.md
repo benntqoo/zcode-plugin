@@ -22,6 +22,7 @@ zcode-plugin/                          ← 市场源根目录
 │   ├── archive/                       冷层：账本投影 + 归档的旧章节
 │   └── memory/                        memory-loop 项目记忆（MEMORY.md 入 git；inbox/ 公开仓不入库）
 ├── .zcode/skills/                     项目级技能（从本仓沉淀出的做事方法，入 git）
+├── .zcode/commands/                   项目级命令（只由人触发的多步流程；入 git，.gitignore 里放行）
 ├── docs/                              analysis（能力缺口分析）/ plans / reviews / upstream（上游来源说明与许可）
 ├── scripts/                           audit-plugins（规范审计）/ healthcheck（八面体检）/ accept-plugin-update（插件更新后的验收）/ check-md-links（相对链接）
 ├── tests/                             node:test 单元 + 回归；support/ 是测试共用的取入口路径辅助（`pluginFile`）
@@ -116,7 +117,10 @@ zcode-plugin/                          ← 市场源根目录
 2. 长内容放 `skills/<name>/references/`（模板、实证、长文档），`SKILL.md` 保持可扫读
 3. 需要打包成插件分发时（要 hooks / commands / 走市场）→ 挪到 `plugins/<name>/skills/<name>/`，
    按上一节的插件流程走（插件内技能只认 `skills/<名>/SKILL.md` **单层目录**）
-4. 安装到用户级技能根（当前会话就能看到；没出现再开新会话）：
+4. 只该由人触发的多步流程（发布、迁移、改 git 历史）不做 skill，做**项目级命令**：`.zcode/commands/<名>.md`。
+   frontmatter 只认 `description`、`argument-hint`、`allowed-tools`、`model`、`skills`、`disable-noninteractive`；
+   宿主从 cwd 向上每一层的 `.zcode/commands/` 与 `.agents/commands/` 都认。用 `zcode commands list --json` 能看到它被发现了没有
+5. 安装到用户级技能根（当前会话就能看到；没出现再开新会话）：
 
    ```bash
    cp -r skills/<name> ~/.agents/skills/<name>     # 或 ln -s "$(pwd)/skills/<name>" ~/.agents/skills/<name>

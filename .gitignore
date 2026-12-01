@@ -6,9 +6,10 @@ package-lock.json
 .workbuddy/
 
 # 项目内 .zcode 运行时产物（memory-loop 候选收件箱等）—— 不入库；
-# 但 .zcode/skills/ 是 skill-forge 的产出物（可复用方法论），放行
+# 但 .zcode/skills/ 是 skill-forge 的产出物（可复用方法论），.zcode/commands/ 是只由人触发的项目级命令，放行
 .zcode/*
 !.zcode/skills/
+!.zcode/commands/
 
 # 临时草稿 / 一次性校验脚本
 _*.mjs

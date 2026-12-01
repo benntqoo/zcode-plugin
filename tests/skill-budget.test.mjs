@@ -12,15 +12,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pluginFile } from "./support/plugin-file.mjs";
 import {
   DEFAULT_BUDGET,
+  DESCRIPTION_MAX,
+  HOST_KEYS,
   LINE_CAP,
   LISTING_HEADER,
   collectSkills,
+  costOf,
+  hostScalar,
+  lintReport,
+  lintSkill,
   listingLength,
   listingLine,
   main,
@@ -254,4 +260,73 @@ test("命令行：--json 出结构化结果；--cost 报边际成本；目录里
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /候选目录里没有 SKILL\.md/);
   assert.match(main(["--bogus"]).error, /未知参数/);
+});
+
+test("hostScalar：成对的引号剥掉、不成对保留、空的当没有（同宿主的 parseScalar）", () => {
+  assert.equal(hostScalar('  "Use when …"  '), "Use when …");
+  assert.equal(hostScalar("'single'"), "single");
+  assert.equal(hostScalar('"starts only'), '"starts only');
+  assert.equal(hostScalar('ends only"'), 'ends only"');
+  assert.equal(hostScalar("   "), undefined);
+  assert.equal(hostScalar(undefined), undefined);
+  assert.deepEqual(HOST_KEYS, ["name", "description", "when_to_use", "license", "metadata"], "宿主认五个顶层键，license 在内");
+  assert.equal(DESCRIPTION_MAX, 1024);
+});
+
+// 2026-12-01：源文件写 `description: "Use when…"` 的条目，真实清单里那一行没有引号 —— 宿主取值时剥掉成对引号。
+// 此前脚本按原值算，被截断的行多算一个前引号。
+test("清单的一行与候选估价都按剥掉引号之后的值算", (t) => {
+  const base = tmp("skill-budget-quote-");
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const home = join(base, "home");
+  const root = join(base, "repo");
+  mkdirSync(join(root, ".git"), { recursive: true });
+  const dir = join(home, ".agents", "skills", "q");
+  write(join(dir, "SKILL.md"), '---\nname: "q"\ndescription: "quoted desc"\nwhen_to_use: \'when q\'\n---\n\n正文\n');
+  const r = collectSkills({ home, root, appDir: "" });
+  const q = r.entries.find((e) => e.name === "q");
+  assert.equal(q.line, `- q: quoted desc - when q (file: ${join(dir, "SKILL.md")})`);
+  assert.equal(q.chars, q.line.length);
+  assert.deepEqual(costOf([dir]), [{ name: "q", chars: q.chars }]);
+});
+
+test("lint：按宿主的规格报字符数、多余的顶层键、会不会被丢弃；--lint 把会丢的排在最前", (t) => {
+  const base = tmp("skill-budget-lint-");
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const home = join(base, "home");
+  const root = join(base, "repo");
+  const appDir = join(base, "no-app");
+  mkdirSync(join(root, ".git"), { recursive: true });
+  const skills = join(root, ".zcode", "skills");
+  write(join(skills, "fine", "SKILL.md"), '---\nname: fine\ndescription: "ok"\nlicense: MIT\n---\n正文\n');
+  write(
+    join(skills, "extra", "SKILL.md"),
+    "---\nname: extra\ndescription: has author\nauthor: someone\nmetadata:\n  version: 1\n---\n正文\n",
+  );
+  write(join(skills, "long", "SKILL.md"), `---\nname: long\ndescription: ${"x".repeat(DESCRIPTION_MAX + 1)}\n---\n正文\n`);
+  write(join(skills, "noname", "SKILL.md"), "---\ndescription: no name here\n---\n正文\n");
+  const read = (name) => readFileSync(join(skills, name, "SKILL.md"), "utf8");
+
+  assert.deepEqual(
+    lintSkill(read("fine")),
+    { keys: ["name", "description", "license"], descriptionChars: 2, verdicts: [] },
+    "license 是宿主认的键；字符数按剥掉引号之后的值算",
+  );
+  assert.deepEqual(lintSkill(read("extra")).verdicts, ["safeToAutoLoad 会是 no：多余的顶层键 author"], "缩进的子键不算顶层键");
+  assert.deepEqual(lintSkill(read("long")).verdicts, [`dropped: description ${DESCRIPTION_MAX + 1} 字符，上限 ${DESCRIPTION_MAX}`]);
+  assert.deepEqual(lintSkill(read("noname")).verdicts, ["dropped: frontmatter 里没有 name"]);
+  assert.deepEqual(lintSkill("---\nname: bare\n---\n正文\n").verdicts, ["dropped: 没有 description"]);
+  assert.match(lintSkill("正文而已").verdicts[0], /没有 frontmatter/);
+
+  const text = lintReport(collectSkills({ home, root, appDir }));
+  const order = text.split("\n").map((line) => line.match(/\] \S+:(\S+)\t/)?.[1]).filter(Boolean);
+  assert.deepEqual(order, ["long", "noname", "extra", "fine"], "DROP 在前，其次 WARN，最后 OK");
+  assert.match(text, /^合计 4 条：会被丢弃 2，不丢但有提醒 1，合规 1$/m);
+
+  const cli = (args) => spawnSync(process.execPath, [SCRIPT, "--home", home, "--root", root, "--app-dir", appDir, ...args], { encoding: "utf-8" });
+  const lint = cli(["--lint"]);
+  assert.equal(lint.status, 0, lint.stderr);
+  assert.equal(lint.stdout.trimEnd(), text, "命令行的 --lint 与 lintReport 逐字相同");
+  const json = JSON.parse(cli(["--json"]).stdout);
+  assert.match(json.entries.find((e) => e.name === "long").lint.verdicts[0], /^dropped: description 1025/);
 });

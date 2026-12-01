@@ -18,7 +18,7 @@
         │   ├── skill-forge.md      /skill-forge — 手动把本轮沉淀成 skill，或只由人触发的命令
         │   └── skill-audit.md      /skill-audit — 体检 skill 库（清单用量 / 同名遮蔽 / 规格 / 形态）
         ├── scripts/
-        │   └── skill-budget.mjs    skill 清单用量估算（/skill-audit 调用；只读）
+        │   └── skill-budget.mjs    skill 清单用量估算与规格体检 `--lint`（/skill-audit 调用；只读）
         └── hooks/
             ├── hooks.json          SessionStart(compact|clear) + Stop
             ├── session-skill-rules.mjs  压缩后重新注入三铁律

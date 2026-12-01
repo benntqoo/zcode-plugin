@@ -7,13 +7,16 @@
 //   总长 = 表头 + 每条一行，以空格拼接
 //   一行 = `- <限定名>: <description 与 when_to_use 拼接后截到 250> (file: <SKILL.md 绝对路径>)`
 //   插件 skill 的限定名是 `插件名:skill名`，另带 ` (also loadable as <skill名>)` 后缀。文件路径计入。
+//   name / description / when_to_use 的值两头是成对的引号时，宿主先剥掉再拼（NodeSkillAdapter 的 parseScalar，
+//   2026-12-01 读自程序包）。
 //
 // 为什么是估算而不是实数：宿主不把拼好的清单写进日志（2026-11-30 查过，日志里没有任何清单或预算相关的行），
 // 会话的 model-io 记录只存对话尾部。所以只能按公式自己算。能算准的是用户级、项目级、从市场安装的插件；
 // 算不准的是应用自带的内置插件 —— 哪些内置插件启用中，磁盘上没有名单（插件注册表只记从市场安装的）。
 // 内置部分按「应用自带且未被显式停用」计入，作为**上限**报出，并拿日志里的 skillRootCount 做自检。
 //
-// 只读，不写任何文件。
+// 只读，不写任何文件。`--lint` 按宿主的规格逐条体检 frontmatter：description 的字符数、顶层键、会不会被丢弃
+// （规则同读自 NodeSkillAdapter）。
 
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
@@ -28,7 +31,9 @@ const OFFICIAL = "zcode-plugins-official";
 
 /**
  * SKILL.md 的平铺前言：`key: value`，多行用 `>`（折成一行）或 `|`（保留换行）。
- * 值两侧的引号宿主不去掉（实测清单里带着引号），这里也不去 —— 算的是宿主实际注入的长度。
+ * 值原样返回（同宿主的 parseFlatYaml）；成对引号在取用时才剥，见 hostScalar。
+ * 2026-12-01 更正：这里曾写「值两侧的引号宿主不去掉」，说反了 —— 源文件写 `description: "Use when…"` 的条目，
+ * 真实清单里那一行没有引号。被截断的行因此多算了一个前引号，就是此前「与真值差 1 个字符」的来历。
  */
 export function parseFrontmatter(text) {
   const m = String(text).replace(/^\uFEFF/, "").match(/^---\r?\n([\s\S]*?)\r?\n---/);
@@ -49,6 +54,42 @@ export function parseFrontmatter(text) {
     out[kv[1]] = value.trim();
   }
   return out;
+}
+
+/**
+ * 宿主取 name / description / when_to_use 时的处理（NodeSkillAdapter 的 parseScalar）：先 trim，
+ * 两头是同一对 `"` 或 `'` 就剥掉再 trim；空的当没有。清单的一行与 description 的上限都按处理后的值算。
+ */
+export function hostScalar(value) {
+  if (value === undefined) return undefined;
+  const t = String(value).trim();
+  if (t.length === 0) return undefined;
+  const paired = (q) => t[0] === q && t[t.length - 1] === q;
+  return paired('"') || paired("'") ? t.slice(1, -1).trim() : t;
+}
+
+/** 宿主认的顶层键（NodeSkillAdapter）。多出来的键不丢技能，只让 `/skill <名>` 检查输出里的 safeToAutoLoad 变 no。 */
+export const HOST_KEYS = ["name", "description", "when_to_use", "license", "metadata"];
+/** description 的上限（字符，不是字节）。超过即整条丢弃，不是截断。 */
+export const DESCRIPTION_MAX = 1024;
+
+/** 一条 skill 按宿主规格的体检：description 的字符数、顶层键、会不会被丢弃及原因。 */
+export function lintSkill(text) {
+  const source = String(text).replace(/^\uFEFF/, "");
+  const hasFrontmatter = /^---\r?\n[\s\S]*?\r?\n---/.test(source);
+  const fm = parseFrontmatter(source);
+  const keys = Object.keys(fm);
+  const description = hostScalar(fm.description);
+  const verdicts = [];
+  if (!hasFrontmatter) verdicts.push("没有 frontmatter：名字取目录名、没有描述");
+  else if (!hostScalar(fm.name)) verdicts.push("dropped: frontmatter 里没有 name");
+  if (hasFrontmatter && description === undefined) verdicts.push("dropped: 没有 description");
+  if (description !== undefined && description.length > DESCRIPTION_MAX) {
+    verdicts.push(`dropped: description ${description.length} 字符，上限 ${DESCRIPTION_MAX}`);
+  }
+  const extra = keys.filter((k) => !HOST_KEYS.includes(k));
+  if (extra.length) verdicts.push(`safeToAutoLoad 会是 no：多余的顶层键 ${extra.join(", ")}`);
+  return { keys, descriptionChars: description?.length ?? 0, verdicts };
 }
 
 /** 清单里的一行。公式同宿主的 formatSkillLine。 */
@@ -165,11 +206,18 @@ export function collectSkills({ home = homedir(), root = process.cwd(), appDir =
   const add = (group, file, plugin = "") => {
     const key = normPath(file);
     if (seenFiles.has(key) || disabledSkills.has(key)) return;
-    const fm = parseFrontmatter(readFileSync(file, "utf8"));
-    const name = (fm.name || basename(dirname(file))).trim();
+    const text = readFileSync(file, "utf8");
+    const fm = parseFrontmatter(text);
+    const name = hostScalar(fm.name) || basename(dirname(file));
     seenFiles.add(key);
-    const line = listingLine({ name, plugin, description: fm.description ?? "", whenToUse: fm.when_to_use ?? "", file });
-    entries.push({ group, plugin, name, file, chars: line.length, line });
+    const line = listingLine({
+      name,
+      plugin,
+      description: hostScalar(fm.description) ?? "",
+      whenToUse: hostScalar(fm.when_to_use) ?? "",
+      file,
+    });
+    entries.push({ group, plugin, name, file, chars: line.length, line, lint: lintSkill(text) });
   };
   const addPlugin = (group, pluginRoot, plugin) => {
     const dirs = pluginSkillDirs(readJson(join(pluginRoot, ".zcode-plugin", "plugin.json")), pluginRoot);
@@ -222,10 +270,18 @@ export function collectSkills({ home = homedir(), root = process.cwd(), appDir =
         if (entry.plugin !== name || !manifest?.version) continue;
         const cached = join(cli, "plugins", "cache", OFFICIAL, name, manifest.version, relative(dir, entry.file));
         if (!existsSync(cached)) continue;
-        const { description = "", when_to_use: whenToUse = "" } = parseFrontmatter(readFileSync(cached, "utf8"));
+        const cachedText = readFileSync(cached, "utf8");
+        const { description, when_to_use: whenToUse } = parseFrontmatter(cachedText);
         entry.file = cached;
-        entry.line = listingLine({ name: entry.name, plugin: name, description, whenToUse, file: cached });
+        entry.line = listingLine({
+          name: entry.name,
+          plugin: name,
+          description: hostScalar(description) ?? "",
+          whenToUse: hostScalar(whenToUse) ?? "",
+          file: cached,
+        });
         entry.chars = entry.line.length;
+        entry.lint = lintSkill(cachedText);
       }
     }
     for (const file of skillFilesIn(packageRoot)) add("builtin", file);
@@ -277,8 +333,14 @@ export function costOf(dirs, plugin = "") {
     const file = join(resolve(dir), "SKILL.md");
     if (!existsSync(file)) throw new Error(`候选目录里没有 SKILL.md：${dir}`);
     const fm = parseFrontmatter(readFileSync(file, "utf8"));
-    const name = (fm.name || basename(resolve(dir))).trim();
-    const line = listingLine({ name, plugin, description: fm.description ?? "", whenToUse: fm.when_to_use ?? "", file });
+    const name = hostScalar(fm.name) || basename(resolve(dir));
+    const line = listingLine({
+      name,
+      plugin,
+      description: hostScalar(fm.description) ?? "",
+      whenToUse: hostScalar(fm.when_to_use) ?? "",
+      file,
+    });
     return { name, chars: line.length };
   });
 }
@@ -296,7 +358,11 @@ export function report(result, costs = []) {
     const diff = result.scriptSkillRoots - result.hostSkillRoots;
     lines.push(
       `  自检：宿主最近一次启动记录 ${result.hostSkillRoots} 个带 skill 的插件根，脚本计了 ${result.scriptSkillRoots} 个` +
-        (diff > 0 ? `（多出 ${diff} 个，就是上面应用自带里未启用的那些）` : diff < 0 ? "（脚本少数了，清单偏小）" : "（一致）"),
+        (diff > 0
+          ? `（多出的 ${diff} 个是没启用的插件根，上面「应用自带」里因此多计了它们带的条目 —— 根数不等于条目数）`
+          : diff < 0
+            ? "（脚本少数了，清单偏小）"
+            : "（一致）"),
     );
   } else {
     lines.push("  自检：日志里没找到宿主启动记录，应用自带的条数无法核对");
@@ -317,12 +383,36 @@ export function report(result, costs = []) {
   return lines.join("\n");
 }
 
-/** 命令行：`--root` `--home` `--app-dir` `--budget`（仅覆盖显示的预算）；`--cost <目录,…>` 估算候选的边际成本，`--as <插件名>` 按插件 skill 计；`--json` 输出结构化结果。 */
+/** `--lint` 的分级：会被宿主丢弃的（DROP）< 不丢但有提醒的（WARN）< 合规的（OK）。 */
+const lintRank = (e) => (e.lint.verdicts.some((v) => v.startsWith("dropped")) ? 0 : e.lint.verdicts.length ? 1 : 2);
+
+/** `--lint` 的输出：每条 skill 一行，按 DROP / WARN / OK 排。标记用 ASCII —— Bash 工具的输出按 GBK 解码时也认得出。 */
+export function lintReport(result) {
+  const rows = [...result.entries].sort(
+    (a, b) => lintRank(a) - lintRank(b) || `${a.group}:${a.name}`.localeCompare(`${b.group}:${b.name}`),
+  );
+  const counts = [0, 0, 0];
+  const lines = rows.map((e) => {
+    const rank = lintRank(e);
+    counts[rank] += 1;
+    const where = e.plugin ? `${e.group}:${e.plugin}` : e.group;
+    const keys = e.lint.keys.length ? e.lint.keys.join(",") : "-";
+    return `[${["DROP", "WARN", "OK"][rank]}] ${where}:${e.name}\tdesc=${e.lint.descriptionChars} 字符\tkeys=${keys}\t${e.lint.verdicts.join("；") || "ok"}`;
+  });
+  lines.push(`合计 ${rows.length} 条：会被丢弃 ${counts[0]}，不丢但有提醒 ${counts[1]}，合规 ${counts[2]}`);
+  return lines.join("\n");
+}
+
+/**
+ * 命令行：`--root` `--home` `--app-dir` `--budget`（仅覆盖显示的预算）；`--cost <目录,…>` 估算候选的边际成本，
+ * `--as <插件名>` 按插件 skill 计；`--lint` 逐条报 frontmatter 规格；`--json` 输出结构化结果（每条带 lint）。
+ */
 export function main(argv = process.argv.slice(2)) {
-  const opts = { root: process.cwd(), home: homedir(), appDir: defaultAppDir(), cost: [], as: "", json: false, budget: 0 };
+  const opts = { root: process.cwd(), home: homedir(), appDir: defaultAppDir(), cost: [], as: "", json: false, lint: false, budget: 0 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--json") opts.json = true;
+    else if (a === "--lint") opts.lint = true;
     else if (a === "--cost") opts.cost.push(...String(argv[++i] ?? "").split(",").filter(Boolean));
     else if (a === "--as") opts.as = String(argv[++i] ?? "");
     else if (a === "--root" || a === "--home" || a === "--app-dir" || a === "--budget") {
@@ -336,6 +426,7 @@ export function main(argv = process.argv.slice(2)) {
     if (opts.budget > 0) result.budget = opts.budget;
     const costs = opts.cost.length ? costOf(opts.cost, opts.as) : [];
     if (opts.json) return { ...result, costs };
+    if (opts.lint) return { text: lintReport(result) };
     return { text: report(result, costs) };
   } catch (err) {
     return { error: err instanceof Error ? err.message : String(err) };

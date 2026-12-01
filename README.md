@@ -19,7 +19,7 @@
 
 | 插件 | 版本 | 类型 | 一句话 |
 |---|---|---|---|
-| [`skill-forge`](plugins/skill-forge/README.md) | 1.2.1 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
+| [`skill-forge`](plugins/skill-forge/README.md) | 1.2.2 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
 | [`memory-loop`](plugins/memory-loop/README.md) | 1.1.3 | 机制 · 记忆闭环 | agent 收尾时把值得长期保留的事实写入候选收件箱 → 按需蒸馏进 `MEMORY.md` → 会话开始自动注入 |
 | [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.15 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
 | [`impeccable`](plugins/impeccable/README.md) | 4.12.5 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
@@ -122,7 +122,7 @@ cp subagents/{standards-reviewer,spec-reviewer,researcher,implementer}.md ~/.zco
 ## 自检与测试
 
 ```bash
-node --test tests/*.test.mjs       # 单元 + 回归：死行判定对齐、python/钩子默认值逐字段相等、三插件项目根标记一致、记忆目录与收件箱、遥测命名与错误摘要、钩子脚本一律 .mjs、工具规则解析的 fail-open 语义与逐字段匹配、impeccable 钩子的预过滤决策（含项目声明扩展名后照常唤醒）、钩子入口的 fail-open 兜底及其遥测留痕、doc-budget.json 的 documents 按 id 合并、插件更新验收脚本的日志对账与安装态重定向、skill 清单用量估算的记账公式与发现范围、Stop 钩子对命令落点的放行、vendored skill 的文件哈希与悬空引用清单、子智能体分发源的规格与漂移比对
+node --test tests/*.test.mjs       # 单元 + 回归：死行判定对齐、python/钩子默认值逐字段相等、三插件项目根标记一致、记忆目录与收件箱、遥测命名与错误摘要、钩子脚本一律 .mjs、工具规则解析的 fail-open 语义与逐字段匹配、impeccable 钩子的预过滤决策（含项目声明扩展名后照常唤醒）、钩子入口的 fail-open 兜底及其遥测留痕、doc-budget.json 的 documents 按 id 合并、插件更新验收脚本的日志对账与安装态重定向、skill 清单用量估算的记账公式（含成对引号）、发现范围与规格体检、Stop 钩子对命令落点的放行、vendored skill 的文件哈希与悬空引用清单、子智能体分发源的规格与漂移比对
 node scripts/healthcheck.mjs       # 八面体检：版本对账 / 安装缓存逐字节 / 规范审计 / 体量闸 / 遥测 / 技能与子智能体安装态 / 回归测试 / 文档链接
 node scripts/healthcheck.mjs --ci  # CI 模式（跳过依赖本机安装态的面）
 node scripts/accept-plugin-update.mjs   # 插件 GUI 更新后的验收：激活清单 / 日志对账 / 安装态行为回归 / impeccable 启动分支（`--workspace <目录>` 顺带看某个仓的开场上下文）
