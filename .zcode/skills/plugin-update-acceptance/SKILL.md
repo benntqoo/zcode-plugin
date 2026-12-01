@@ -5,7 +5,7 @@ when_to_use: 用户说「插件已更新，可以测试验证了」；体检版�
 license: MIT
 metadata:
   author: agent
-  version: 1.6.0
+  version: 1.6.1
 ---
 
 # 插件 GUI 更新后的验收
@@ -131,8 +131,11 @@ PostToolUse 钩子的命令行已经指向新版本的安装目录。当天的�
    `.impeccable/config.json`（写它本身不该有附加上下文：`.json` 在名单上、没被声明）。
 3. 用 Write 在被忽略目录下自建的子目录里落一个带低对比度文字的 `.md`（白底上一段 `color:#fafafa` 的 HTML）。
    预期出现 `PostToolUse:Write hook additional context`（报 `low-contrast`）。
-4. **删掉根目录的 config.json**（它没被 git 忽略，会出现在 `git status` 里），再写一个同内容的 `.md`：
-   这次不该有附加上下文。
+4. **删掉根目录的 config.json**（在没忽略 `.impeccable/` 的仓库里它会出现在 `git status` 里；本仓忽略了它，不会出现 ——
+   所以别拿 `git status` 干净当「已删」的证据，直接看文件在不在），再写一个同内容的 `.md`：这次不该有附加上下文。
+
+四条探针 2026-12-01 在四个插件同时更新后（skill-forge 1.2.2 / memory-loop 1.1.3 / project-guardrails 1.1.15 / impeccable 4.12.5）
+完整走过一遍，全部成立；证据见 HANDOFF 第 47 段。
 
 4.12.2 及以前第 3 步是漏扫的——名单上的类型直接放行、没唤醒引擎（zcode-plugin HANDOFF 第 36 段）。
 finding 是有意的夹具：不修、不写 ignore；探针子目录测完删。
