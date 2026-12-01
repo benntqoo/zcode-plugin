@@ -202,10 +202,29 @@ test("发现范围：三组算得准，应用自带按上限计，停用的不�
 test("没有配置与日志时用缺省预算，自检项为空而不是报错", (t) => {
   const base = tmp("skill-budget-empty-");
   t.after(() => rmSync(base, { recursive: true, force: true }));
-  const r = collectSkills({ home: join(base, "home"), root: base, appDir: "" });
+  // 工作区放在（假的）用户目录之下，向上撞到它的 .zcode：项目级与用户级是同一批目录，不另计。
+  // 假 home 要给两遍 —— 参数管扫哪里，环境变量管「落点是否与用户级重合」的判定（脚本里读的是 homedir()）。
+  // 此前只给参数，靠真实临时目录的位置凑巧成立：Windows 的临时目录在用户目录之下，向上撞得到真的 home；
+  // CI 的 /tmp 不在，那条备注就不出现（2026-12-01：main 上的 CI 因此红了，本机把 TEMP 指到用户目录外可复现）。
+  // 走命令行入口，环境变量只作用于子进程。--app-dir 要指向一个不存在的目录：空字符串会被当成「没给」而取默认值。
+  const home = join(base, "home");
+  mkdirSync(join(home, ".zcode"), { recursive: true });
+  write(join(home, ".agents", "skills", "decoy", "SKILL.md"), skill("decoy", "d"));
+  const out = spawnSync(
+    process.execPath,
+    [SCRIPT, "--home", home, "--root", join(home, "ws"), "--app-dir", join(base, "no-app"), "--json"],
+    { encoding: "utf-8", env: { ...process.env, HOME: home, USERPROFILE: home } },
+  );
+  assert.equal(out.status, 0, out.stderr);
+  const r = JSON.parse(out.stdout);
   assert.equal(r.budget, DEFAULT_BUDGET);
   assert.equal(r.hostSkillRoots, null);
-  assert.equal(r.total, 0, "临时目录在用户目录之下：向上会撞到 home 的 .zcode，不能把真实的用户级 skill 当项目级算进来");
+  assert.deepEqual(
+    r.entries.map((e) => `${e.group}:${e.name}`),
+    ["user:decoy"],
+    "落在用户目录里的工作区不另计项目级：用户级的那条只算一次",
+  );
+  assert.equal(r.total, listingLength(r.entries.map((e) => e.line)));
   assert.deepEqual(r.notes, [
     "工作区落在用户目录里，项目级与用户级是同一批目录，不另计",
     "没找到应用安装目录：应用自带的 skill 未计入（用 --app-dir 指定）",

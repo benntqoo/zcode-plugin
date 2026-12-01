@@ -16,10 +16,12 @@
 ## 安装
 
 ```bash
-cp subagents/*.md ~/.zcode/agents/                    # 用户级：所有项目可用
+cp subagents/{standards-reviewer,spec-reviewer,researcher,implementer}.md ~/.zcode/agents/   # 用户级：四个全装
 cp subagents/standards-reviewer.md ~/.zcode/agents/   # 挑着装
 cp subagents/<名字>.md <仓库>/.zcode/agents/          # 项目级：只在该仓库生效
 ```
+
+别写成 `subagents/*.md` —— 那会把本文件一起拷进 `~/.zcode/agents/`（它没有前言，宿主静默丢弃，只是多一份不明所以的副本）。
 
 装完开新会话。更新时重新复制。
 ⚠️ `~/.zcode/cli/agents/` 是子 agent 的运行输出目录，不是定义目录 —— 放那里不报错，只是找不到。

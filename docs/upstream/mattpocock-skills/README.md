@@ -54,7 +54,7 @@ done
 cp -r skills/tdd <仓库>/.agents/skills/tdd
 ```
 
-装完开新会话或 `/clear`。更新时重新复制；`node scripts/healthcheck.mjs` 的 F 面会比对 `skills/` 与用户级安装态是否逐字节一致。
+装完当前会话就能看到（宿主按指纹给 skill 清单补发新增的条目，见下文 12-01 的实测）；没出现再开新会话。更新时重新复制；`node scripts/healthcheck.mjs` 的 F 面会比对 `skills/` 与用户级安装态是否逐字节一致。
 
 > ⚠️ 这 11 个名字很通用（`tdd`、`pr`、`research`、`prototype`、`wizard`）。装到**用户级**之后，任何项目里的同名 skill
 > 都会被它遮蔽 —— 用户级优先，而且没有任何提示。拿不准就装到项目级，或者只挑确定要用的。
@@ -87,8 +87,8 @@ cp -r skills/tdd <仓库>/.agents/skills/tdd
 
 ## 已知风险
 
-- **清单用量**。每条 skill 每轮都占 skill 清单预算的一份（名字 + 描述 + 路径），这 11 条合计是四千字符量级，预算缺省两万。
-  装之前先用 `/skill-audit` 量一下离上限还有多远，以它的输出为准。
+- **清单用量**。每条 skill 每轮都占 skill 清单预算的一份（名字 + 描述 + 路径）。装之前先用 `/skill-audit` 量一下离上限还有多远，
+  以它的输出为准 —— 上限本身可以在 `~/.zcode/cli/config.json` 的 `skills.metadataBudget` 调，别按某个固定数字估。
 - **`writing-for-agents` 的触发条件含「修改 AGENTS.md」**。它的剪枝建议（「环境里查得到的别抄」「逐句查 no-op」）可能被套到
   你有意写下的规则上。改指令文件时如果不想它插手，直接点名别的 skill，或者在 Settings → Skills 里单独停用它。
 - **`diagnosing-bugs` 触发偏宽**（上游文档自己也记了这一点）。只是想直接要一个答案时，说一句「不用诊断，直接回答」。

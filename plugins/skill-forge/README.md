@@ -70,7 +70,7 @@
 ls -R <仓库根>
 ```
 
-根目录应有 `marketplace.json`；`plugins/skill-forge/` 下应有 `.zcode-plugin/plugin.json`、`commands/`、`hooks/`。
+根目录应有 `marketplace.json`；`plugins/skill-forge/` 下应有 `.zcode-plugin/plugin.json`、`commands/`、`hooks/`、`scripts/`。
 
 ### 2. 添加本地市场
 

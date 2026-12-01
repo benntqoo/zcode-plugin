@@ -53,7 +53,8 @@ ZCode 对工作区级资源的处理是不一致的（源码确认）：
 
 ## 安装
 
-在市场里 Install `project-guardrails` → **开新会话**（hooks 在会话启动时快照）。
+在市场里 Install `project-guardrails` → **开新会话，或回到原会话再发一条消息**（hook 配置在会话启动或恢复时加载，
+运行中的回合不热加载；更新后同样，2026-11-30 实测）。
 
 开箱即用的那部分（开场索引）**不用做任何事**。只有当你要加 `context` / `rules`，
 或要改 / 关掉 `entrypoints` 时，才需要配置文件 —— 跑 `/guardrails init` 生成，或照下面手写。
@@ -308,11 +309,12 @@ B 组是反向变异（把实现改坏，断言必须变红）。这套测试也
 - **真实会话里只验证了一部分。** 开场索引（`SessionStart` → `[entrypoints]` 块）已在真实会话里
   持续出现，`startup` 与 `compact` 两种 source 都见过（2026-11-29 记）；`PreToolUse` 钩子进程确实在
   每次工具调用前被拉起（遥测有条目）。`rules[]` 命中时的 `deny` 已在真实会话里验证过（2026-11-30：临时规则
-  + 哨兵命令，工具结果是 `[guardrails] <理由>`、命令没有执行）。**没在真实会话里验证的是 `context[]` 注入与
-  `ask`** —— 前者要带着规则文件开新会话，后者会弹权限确认，两者只有直调测试覆盖。
-- **`resume` / `clear` 是否触发 `SessionStart` 未单独实测。** 官方 guide 列出四种 source
-  （`startup` / `resume` / `clear` / `compact`），实测见过 `startup` 与 `compact`。
-  `hooks.json` 的 matcher 写全四种（多写不报错）。
+  + 哨兵命令，工具结果是 `[guardrails] <理由>`、命令没有执行）。`context[]` 注入 2026-12-01 验证过
+  （只带 `context` 的配置文件 + 新会话，开场出现 `[guardrails] 本项目约定（…）:` 块）。**没在真实会话里验证的只剩
+  `ask`** —— 它会弹权限确认，只有直调测试覆盖。
+- **`clear` 是否触发 `SessionStart` 未单独实测。** 官方 guide 列出四种 source
+  （`startup` / `resume` / `clear` / `compact`），实测见过 `startup` 与 `compact`；`resume` 见过的是「更新后回到原会话
+  再发一条消息，hook 配置重新加载」（2026-11-30）。`hooks.json` 的 matcher 写全四种（多写不报错）。
 - **这不是安全边界，是防手滑。** 删掉规则文件、或换个工具绕过正则，都能规避。
   密钥、权限之类的事不要指望它。
 - **正则能力没有沙箱。** 复杂的用户正则可能很慢（ReDoS）；目前只做了

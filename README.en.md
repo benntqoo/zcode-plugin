@@ -19,10 +19,10 @@ The repository root **is itself a ZCode local plugin marketplace**: add this dir
 
 | Plugin | Version | Kind | One-liner |
 |---|---|---|---|
-| [`skill-forge`](plugins/skill-forge/README.md) | 1.2.0 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
-| [`memory-loop`](plugins/memory-loop/README.md) | 1.1.2 | mechanism · memory | The agent writes durable facts into a candidate inbox at close-out → distill into `MEMORY.md` on demand → re-inject at session start |
-| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.14 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
-| [`impeccable`](plugins/impeccable/README.md) | 4.12.4 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
+| [`skill-forge`](plugins/skill-forge/README.md) | 1.2.1 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
+| [`memory-loop`](plugins/memory-loop/README.md) | 1.1.3 | mechanism · memory | The agent writes durable facts into a candidate inbox at close-out → distill into `MEMORY.md` on demand → re-inject at session start |
+| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.15 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
+| [`impeccable`](plugins/impeccable/README.md) | 4.12.5 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
 
 #### skill-forge — automatic experience distillation
 
@@ -105,7 +105,7 @@ Parallel to `skills/`: one file per subagent. The finished definitions live in [
 | [`implementer`](subagents/implementer.md) | Implements one self-contained ticket as a vertical slice in its own worktree | `Read`, `Edit`, `Write`, `Bash`, `Skill` |
 
 ```bash
-cp subagents/*.md ~/.zcode/agents/      # the only user-level directory for agents; start a new session afterwards
+cp subagents/{standards-reviewer,spec-reviewer,researcher,implementer}.md ~/.zcode/agents/   # the only user-level directory for agents; start a new session afterwards (avoid `*.md`: it copies README.md too)
 ```
 
 The `Skill` tool that `implementer` needs is not in the settings page's tool checklist — it can only be given through the file, which is why these ship as files. How to write one, how to verify and how to troubleshoot: [subagents/README.md](subagents/README.md) (Chinese).
@@ -122,7 +122,7 @@ Requirements: ZCode desktop; hook processes need `node` resolvable on `PATH` —
 ## Self-check & tests
 
 ```bash
-node --test tests/*.test.mjs       # unit + regression: dead-row parity, python/hook defaults field-by-field, project-root markers across three plugins, memory dir & inbox, telemetry naming and error summaries, hook scripts are all .mjs, the impeccable hook's pre-scan decisions (including wake-up for extensions the project declares), fail-open guards on hook entry scripts and the telemetry row they leave, documents in doc-budget.json merging by id, the plugin-update acceptance script's log reconciliation and installed-state redirect, the accounting formula and discovery scope of the skill-listing budget estimate, the Stop hook passing on a command-file landing, and the file hashes and dangling-reference inventory of vendored skills, and the spec and drift comparison of the subagent source files
+node --test tests/*.test.mjs       # unit + regression: dead-row parity, python/hook defaults field-by-field, project-root markers across three plugins, memory dir & inbox, telemetry naming and error summaries, hook scripts are all .mjs, fail-open parsing and per-field matching of tool rules, the impeccable hook's pre-scan decisions (including wake-up for extensions the project declares), fail-open guards on hook entry scripts and the telemetry row they leave, documents in doc-budget.json merging by id, the plugin-update acceptance script's log reconciliation and installed-state redirect, the accounting formula and discovery scope of the skill-listing budget estimate, the Stop hook passing on a command-file landing, and the file hashes and dangling-reference inventory of vendored skills, and the spec and drift comparison of the subagent source files
 node scripts/healthcheck.mjs       # eight-surface check: versions / cache bytes / spec audit / doc budget / telemetry / skill & subagent install drift / regression / doc links
 node scripts/healthcheck.mjs --ci  # CI mode (skips surfaces that depend on local install state)
 node scripts/accept-plugin-update.mjs   # acceptance after updating plugins in the GUI: activated manifest / log reconciliation / behavior on the installed cache / impeccable launcher branches (`--workspace <dir>` also prints a repo's opening context)
@@ -132,7 +132,7 @@ node scripts/check-md-links.mjs . # Markdown relative links (run after moving an
 
 Single-user plugins get no bug reports from the outside, so hooks ship **lightweight telemetry**: every emit/pass appends one line to `~/.zcode/hooks/plugin-telemetry.jsonl` (auto-rotated at 512KB / 2000 lines, local file only, nothing leaves the machine; `PLUGIN_TELEMETRY=off` disables). An entry script's top-level fallback pass is logged as `fail_open` with an error summary — the hook hit an unexpected error and that run's output was lost; it leaves no trace in the ZCode log, and the healthcheck's telemetry surface lists it separately. GitHub Actions runs the same set on every push / PR and weekly (unit tests + hook regression suite + CI-mode healthcheck — see [`.github/workflows/health.yml`](.github/workflows/health.yml), Chinese) alongside a local scheduled check.
 
-**Agent doc-face convention (2026-11-28)**: project rules in the root `AGENTS.md`; handoff at `.agents/HANDOFF.md` (todo ledger + dated log segments); milestones at `.agents/history.md` (a single file — no `history/` directory); cold archive at `.agents/archive/`; memory at `.agents/memory/` (memory-loop: the distilled `MEMORY.md` is committed so memory syncs with the repo across machines; the candidate inbox `inbox/` may be committed in private repos and should be ignored in public ones) — `.agents/` is the cross-agent shared directory, and config (guardrails.json) lives there too. If an older repo keeps its handoff elsewhere, point `documents[].path` and `ledger.path` in `doc-budget.json` at it (both the plugins and the budget gate read it); `addenda.path` / `segmentHeader.path` must point to the same file too, or those two checks silently don't run and the gate summary prints `[未检]` (not inspected).
+**Agent doc-face convention (2026-11-28)**: project rules in the root `AGENTS.md`; handoff at `.agents/HANDOFF.md` (todo ledger + dated log segments); milestones at `.agents/history.md` (a single file — no `history/` directory); cold archive at `.agents/archive/`; memory at `.agents/memory/` (memory-loop: the distilled `MEMORY.md` is committed so memory syncs with the repo across machines; the candidate inbox `inbox/` may be committed in private repos and should be ignored in public ones) — `.agents/` is the cross-agent shared directory, and config (guardrails.json) lives there too. If an older repo keeps its handoff elsewhere, change only the handoff entry under `documents` in `doc-budget.json` (e.g. `{"id": "handoff", "path": "docs/HANDOFF.md"}` — thresholds you leave out are filled in from the defaults); the `path` of the `ledger` / `addenda` / `segmentHeader` sections follows the handoff document by default (since 2026-11-30), so don't "fill them in" with strings — an explicit path is a second copy that stays behind when only one place changes.
 
 ## Why these plugins
 

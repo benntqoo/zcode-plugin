@@ -1,6 +1,6 @@
 {
   "name": "memory-loop",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "Close the memory loop: the agent writes fact candidates at close-out (/memory-add), you distill them into MEMORY.md on demand (/memory-loop), and SessionStart re-injects the distilled memory.",
   "author": {
     "name": "Jrtou"

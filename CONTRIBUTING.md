@@ -116,7 +116,7 @@ zcode-plugin/                          ← 市场源根目录
 2. 长内容放 `skills/<name>/references/`（模板、实证、长文档），`SKILL.md` 保持可扫读
 3. 需要打包成插件分发时（要 hooks / commands / 走市场）→ 挪到 `plugins/<name>/skills/<name>/`，
    按上一节的插件流程走（插件内技能只认 `skills/<名>/SKILL.md` **单层目录**）
-4. 安装到用户级技能根并开新会话：
+4. 安装到用户级技能根（当前会话就能看到；没出现再开新会话）：
 
    ```bash
    cp -r skills/<name> ~/.agents/skills/<name>     # 或 ln -s "$(pwd)/skills/<name>" ~/.agents/skills/<name>

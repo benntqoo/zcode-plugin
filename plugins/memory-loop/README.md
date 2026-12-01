@@ -41,7 +41,8 @@
 ## 安装
 
 仓库根本身是市场源（见根 [README](../../README.md)）：**Settings → Plugins → Add marketplace**
-指向本仓库目录 → 对 `memory-loop` 点 **Install** → **开新会话**。
+指向本仓库目录 → 对 `memory-loop` 点 **Install** → **开新会话，或回到原会话再发一条消息**（hook 配置在会话启动或恢复时加载，
+运行中的回合不热加载；更新后同样，2026-11-30 实测）。
 
 想让 agent 每个会话都记得「收尾时写事实」，在各仓库的 `AGENTS.md` 加一行（开场钩子也会提示一次）：
 

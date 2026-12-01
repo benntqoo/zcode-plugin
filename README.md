@@ -19,10 +19,10 @@
 
 | 插件 | 版本 | 类型 | 一句话 |
 |---|---|---|---|
-| [`skill-forge`](plugins/skill-forge/README.md) | 1.2.0 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
-| [`memory-loop`](plugins/memory-loop/README.md) | 1.1.2 | 机制 · 记忆闭环 | agent 收尾时把值得长期保留的事实写入候选收件箱 → 按需蒸馏进 `MEMORY.md` → 会话开始自动注入 |
-| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.14 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
-| [`impeccable`](plugins/impeccable/README.md) | 4.12.4 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
+| [`skill-forge`](plugins/skill-forge/README.md) | 1.2.1 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
+| [`memory-loop`](plugins/memory-loop/README.md) | 1.1.3 | 机制 · 记忆闭环 | agent 收尾时把值得长期保留的事实写入候选收件箱 → 按需蒸馏进 `MEMORY.md` → 会话开始自动注入 |
+| [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.15 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
+| [`impeccable`](plugins/impeccable/README.md) | 4.12.5 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
 
 #### skill-forge —— 经验自动沉淀
 
@@ -105,7 +105,7 @@ cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # 或 ln -s 软链
 | [`implementer`](subagents/implementer.md) | 在独立 worktree 里按一张票做一个竖切 | `Read`、`Edit`、`Write`、`Bash`、`Skill` |
 
 ```bash
-cp subagents/*.md ~/.zcode/agents/      # 用户级只有这一个目录；装完开新会话
+cp subagents/{standards-reviewer,spec-reviewer,researcher,implementer}.md ~/.zcode/agents/   # 用户级只有这一个目录；装完开新会话（别用 `*.md`：会把 README.md 一起拷过去）
 ```
 
 `implementer` 要的 `Skill` 不在设置页的勾选清单里，只能靠文件给 —— 这是把它们做成文件分发的原因。文件写法、验收与排错见 [subagents/README.md](subagents/README.md)。
@@ -122,7 +122,7 @@ cp subagents/*.md ~/.zcode/agents/      # 用户级只有这一个目录；装�
 ## 自检与测试
 
 ```bash
-node --test tests/*.test.mjs       # 单元 + 回归：死行判定对齐、python/钩子默认值逐字段相等、三插件项目根标记一致、记忆目录与收件箱、遥测命名与错误摘要、钩子脚本一律 .mjs、impeccable 钩子的预过滤决策（含项目声明扩展名后照常唤醒）、钩子入口的 fail-open 兜底及其遥测留痕、doc-budget.json 的 documents 按 id 合并、插件更新验收脚本的日志对账与安装态重定向、skill 清单用量估算的记账公式与发现范围、Stop 钩子对命令落点的放行、vendored skill 的文件哈希与悬空引用清单、子智能体分发源的规格与漂移比对
+node --test tests/*.test.mjs       # 单元 + 回归：死行判定对齐、python/钩子默认值逐字段相等、三插件项目根标记一致、记忆目录与收件箱、遥测命名与错误摘要、钩子脚本一律 .mjs、工具规则解析的 fail-open 语义与逐字段匹配、impeccable 钩子的预过滤决策（含项目声明扩展名后照常唤醒）、钩子入口的 fail-open 兜底及其遥测留痕、doc-budget.json 的 documents 按 id 合并、插件更新验收脚本的日志对账与安装态重定向、skill 清单用量估算的记账公式与发现范围、Stop 钩子对命令落点的放行、vendored skill 的文件哈希与悬空引用清单、子智能体分发源的规格与漂移比对
 node scripts/healthcheck.mjs       # 八面体检：版本对账 / 安装缓存逐字节 / 规范审计 / 体量闸 / 遥测 / 技能与子智能体安装态 / 回归测试 / 文档链接
 node scripts/healthcheck.mjs --ci  # CI 模式（跳过依赖本机安装态的面）
 node scripts/accept-plugin-update.mjs   # 插件 GUI 更新后的验收：激活清单 / 日志对账 / 安装态行为回归 / impeccable 启动分支（`--workspace <目录>` 顺带看某个仓的开场上下文）
@@ -132,7 +132,7 @@ node scripts/check-md-links.mjs . # Markdown 相对链接（挪动文档后必�
 
 单人使用没有外部报障渠道，所以钩子自带**轻量遥测**：每次输出/放行同步追加一行到 `~/.zcode/hooks/plugin-telemetry.jsonl`（512KB / 2000 行自动轮转，本机文件、无任何上报；`PLUGIN_TELEMETRY=off` 关闭）。入口的顶层兜底放行记成 `fail_open` 并带错误摘要 —— 钩子内部出过意外错误、当次输出已丢，这种事在 ZCode 日志里查不到，体检的 E 面会单独列出。GitHub Actions 在每次 push / PR 与每周一跑同一套（单测 + 钩子回归套件 + CI 模式体检，见 [`.github/workflows/health.yml`](.github/workflows/health.yml)），配合本地定时体检构成双传感器。
 
-**Agent 文档面统一约定（2026-11-28）**：项目规则在根 `AGENTS.md`，交接文档 `.agents/HANDOFF.md`（待办账本 + 日志段），里程碑史 `.agents/history.md`（单文件），冷层归档 `.agents/archive/`，记忆载体 `.agents/memory/`（memory-loop：蒸馏后的 `MEMORY.md` 入 git 随仓库同步换设备；候选收件箱 `inbox/` 私人仓可入库，公开仓应忽略）——`.agents/` 是跨 agent 共享目录，配置（guardrails.json）也在此。交接文档不在默认位置的老仓库，用 `doc-budget.json` 把 `documents[].path` 与 `ledger.path` 指过去（插件与体量闸都按它读）；`addenda.path` / `segmentHeader.path` 也要同指一处，否则那两项检查不跑，体量闸摘要会打 `[未检]`。
+**Agent 文档面统一约定（2026-11-28）**：项目规则在根 `AGENTS.md`，交接文档 `.agents/HANDOFF.md`（待办账本 + 日志段），里程碑史 `.agents/history.md`（单文件），冷层归档 `.agents/archive/`，记忆载体 `.agents/memory/`（memory-loop：蒸馏后的 `MEMORY.md` 入 git 随仓库同步换设备；候选收件箱 `inbox/` 私人仓可入库，公开仓应忽略）——`.agents/` 是跨 agent 共享目录，配置（guardrails.json）也在此。交接文档不在默认位置的老仓库，只改 `doc-budget.json` 里 `documents` 的 handoff 条目一处（如 `{"id": "handoff", "path": "docs/HANDOFF.md"}`，没写的阈值自动从默认补回）；账本 / 补记 / 段头三节的 `path` 默认跟随交接文档（2026-11-30 起），别把它们「补全」成字符串 —— 写了就各算一份，日后只改一处时它们不跟过去。
 
 ## 为什么是这些插件
 
