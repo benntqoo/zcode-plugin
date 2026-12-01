@@ -11,9 +11,15 @@
   `gh api` / `gh release download`，别先试 WebFetch 或 clone。配方在技能 `upstream-skill-port`。
 - **Bash 工具的 stdout 按 GBK 解码**（2026-11-30 实测）：`grep` 中文文档输出整段乱码，Read 工具读同一文件正常。
   中文文件用 Read；Bash 里只用 ASCII 模式取行号再 Read。heredoc 传给 node 的中文是 UTF-8，无损。
+- **Bash 工具会吃掉一层反斜杠，`/tmp` 路径 node 不认**（2026-12-01 实测，前者一天踩四次）：命令文本与 heredoc 里
+  连写的 `\\` 到 node 成了 `\`，正则当场语法错（单个的不受影响）；Git Bash 的 `/tmp` 在 node 里解析成 `<盘>:\tmp`，
+  报 ENOENT。对策见技能 `zcode-host-internals` 第一节（`String.fromCharCode(92)` 拼反斜杠、路径用
+  `split(path.sep).join('/')`、payload 走 `spawnSync` 的 `input`、`/tmp` 先过 `cygpath -m`）。
 - **几个会挂人的坑**（2026-11-30 实测）：本机的 `rm` / `mv` 被 shim，非交互执行下会间歇性挂住，删文件、改名走
   node 的 `rmSync` / `renameSync`。别对 `~/.zcode` 全盘 `find`（很大，两分钟跑不完），要查的都在已知路径下。
   清理临时文件别碰 `$TEMP/zcode-bash-*`：那是 ZCode Bash 工具放本会话命令输出的目录。
+- **本机技能只装在 `~/.agents/skills/`**（用户 2026-12-01 把 `~/.zcode/skills/` 清空并入，后者是空目录）：查
+  「用户级遮蔽项目级」盯前者。子智能体的用户级目录只有 `~/.zcode/agents/`，写法与装法见 `subagents/README.md`。
 - **用户级钩子在 `~/.zcode/hooks/`**：不属于本市场的四个插件；不是 git 仓库，别处也没有源文件，只此一份，
   要改只能就地改。开场注入里「[session-context] 仓库状态」那段就是它写的。
 
@@ -34,7 +40,8 @@
   并入返回 1 而推送照跑，先推上去的是旧的 `main`，补做并入后又推了一次；并入为什么失败也查不到了，输出被丢了。
   每一步失败即中止（`&&` 或显式判断退出码），推送前再核一次本地分支等于预期提交，关键步骤的输出留档。
 - **本地定时体检**：ZCode 里的自动化「每2天插件健康体检」，每 2 天 09:00 跑仓库的体检脚本，只报不修，
-  有硬失败等用户拍板（2026-11-30 实查）。它和 GitHub Actions 的 CI 互为双传感器。
+  有硬失败等用户拍板（2026-11-30 实查）。它和 GitHub Actions 的 CI 是两套传感器，但**都不看对方的结果**：
+  CI 红了不会有人知道（2026-12-01 红了一夜才被翻出来），推完自己看一眼 `gh run list`。
 
 ## 相关仓库
 
