@@ -5,7 +5,7 @@ when_to_use: 改 project-guardrails 钩子或 doc-protocol 体量闸这类「两
 license: MIT
 metadata:
   author: agent
-  version: 1.3.3
+  version: 1.3.4
 ---
 
 # 修 bug 之后，怎么证明测试测到了东西
@@ -56,6 +56,13 @@ metadata:
 体检的 G 面和 CI 工作流都带着 `PLUGIN_TELEMETRY=off`（CI 还有 `CI=1`）起单测。要验遥测的测试得自己把这个变量
 显式打开，并照旧把 home 指到临时目录。直接 `node --test` 没有这些变量，所以发现不了（11-30：体检报「失败 12」，
 直接跑是全绿）。⇒ 新增测试后至少用体检的环境再跑一遍：`PLUGIN_TELEMETRY=off CI=1 node --test tests/*.test.mjs`。
+
+**本机绿 ≠ CI 绿**（2026-12-01：`main` 上的 CI 红了一夜没人发现，本地体检与定时任务都不看远端）。Windows 的
+`os.tmpdir()` 在用户目录之下，Linux CI 的 `/tmp` 不在。夹具拿临时目录当工作区、又指望「向上撞到 home」的用例，
+本机碰巧绿、CI 必红（`tests/skill-budget.test.mjs` 那条「工作区落在用户目录里」）。
+⇒ 夹具自己造带标记的假 home；判定用的 `homedir()` 经**子进程**的 `HOME` / `USERPROFILE` 指过去 —— 参数管扫哪里、
+环境变量管判定，两边都要给。⇒ 复现法：把 `TEMP` / `TMP` 指到用户目录之外再跑一遍（改前红、改后绿才算修到）。
+⇒ 提交并推送后看一眼远端：`gh run list --repo <owner>/<repo> --limit 3`（GitHub 直连不通，`gh api` 通）。
 
 ## 2d. 测试别留垃圾 —— 新增用例后数一遍临时目录
 

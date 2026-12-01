@@ -4,7 +4,7 @@ description: ZCode 宿主内部机制的事实与核实法：自定义子 agent 
 when_to_use: 要在 ZCode 里定义子 agent（Agent 工具的 subagent_type）；插件里放了 agents/ 却调不到；skill 数量逼近预算或清单只剩名字；官方 zcode-guide 的说法与实测对不上、要从程序包读出真值；整包 vendor 上游 skill 集之前算成本。
 metadata:
   author: agent
-  version: 1.0.6
+  version: 1.0.7
 ---
 
 # zcode-host-internals — ZCode 宿主内部机制
@@ -41,6 +41,7 @@ metadata:
 
 - **脚本里别写双反斜杠**。Bash 工具会把 heredoc 里的 `\\` 吃成 `\`（单个的不受影响），正则当场语法错。
   要替换反斜杠用 `split(path.sep).join('/')`。带 `/tmp` 的路径传给 node 前先 `cygpath -m`。
+  拼进 `new RegExp('…')` 的转义同样中招（12-01 又踩一次）：要用反斜杠就 `String.fromCharCode(92)` 拼，或写成正则字面量。
 - **界面文案表里有词条 ≠ 表单里有这个控件**。i18n 键在文案表里每种语言出现一次，表单代码里引用它才算数。
   核法：按字节定位键名，数它出现在文案表区间之外的次数 —— 0 次就是没做完的功能留下的死词条（12-01：
   `settings.subagents.form.background.*`、`permissionMode`、`maxTurns`、`disallowedTools`、`skills` 五个键都是 0 次）。
@@ -53,6 +54,27 @@ metadata:
 
 - **配置项**：`~/.zcode/cli/config.json` 的 `skills.metadataBudget`，默认 `20000`。单位是字符（JS 字符串长度），
   不是 token；中文一个字算一个。
+- **只能手改这个文件**（2026-12-01 读自 `zcode.cjs` 0.18.0 与 `app.asar`，生效与否用探针实证，放法见下）：设置页没有这个控件
+  （asar 里 `metadataBudget` 只出现在诊断包的 `sanitizeCliConfig` 里），没有环境变量（`parseEnvConfig` 只认存储、
+  代理、日志、并发那几个 `ZCODE_` 前缀键），命令行覆盖项（`createConfigCliOverrides`）里也没有。项目级的
+  `zcode.json` / `.zcode/config.json` 里写了**静默丢弃** —— 项目作用域的 schema 先把 `skills` 里非绝对路径的键滤掉。
+  与技能启停条目并列写在 `skills` 对象里：
+  `"skills": { "C:/…/SKILL.md": {"enable": false}, "metadataBudget": 30000 }`。
+- **值必须是裸的正数**：schema 是 `number().finite().positive()`，不要求整数、没有上限。写成字符串、0 或负数，
+  **整份用户级配置校验失败**（`config_file_invalid`，`loadFileConfig` 的 catch 把 config 置空）—— 新会话里
+  hooks、MCP、插件启用状态全部回落到默认值，日志之外没有提示。落盘前先 `JSON.parse` 一遍并回读这个值。
+- **开新会话就生效，不用重启应用**：配置在每次建会话时从磁盘重读（`createZCodeApp` →
+  `createConfigWithPluginMigrations` → `loadFileConfig`），`createZCodeApp` 是每个根会话调一次的工厂
+  （12-01 探针实证：改成 `100` 后新会话的清单只剩名字，改成 `30000` 后下一个新会话带回描述）。
+  旧会话跟不跟随没测。
+- **探针怎么放**：临时写成极小值（如 `100`）→ 用 CreateSession 在同一个工作区另开一个会话，让它不调工具、
+  逐字抄清单的表头和前三行，并回答「清单各行有没有描述」「上下文里有没有 `[entrypoints] 待办账本`」→
+  行里只剩名字和路径 = 预算生效；连开场注入也没了 = 整份配置被拒（上一个坑）。测完写回要用的值，再开一个会话
+  确认清单带回描述，两个探针会话都归档。宿主不留清单记录，这是唯一的实证法。
+- **GUI 重写配置不会冲掉它**：宿主核心写这个文件的 9 处（插件启停、插件选项、内置插件停用、界面语言、迁移）
+  都是先展开读出来的整份对象、只改 `plugins` / `ui` 段；桌面应用写技能启停（`createSkillDataSyncMethods`）先展开
+  已有的 `skills` 对象再改路径键。
+- **预算是阈值，不是注入量**：清单没超限时，调高它每轮注入的字符数一个不变，变的只是悬崖的位置。
 - **记账对象**：只有一份「skill 清单」附件 —— 表头 `The following skills are available for use with the Skill tool:`
   加每条一行，各行以空格拼接后的总长与预算比。命令不在其中：本机装着多个命令，模型上下文里看不到任何命令清单。
 - **单行公式**（`formatSkillLine`）：`- <限定名>: <description 与 when_to_use 拼接后截到 250 字符> (file: <SKILL.md 绝对路径>)`。
