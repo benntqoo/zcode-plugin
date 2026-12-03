@@ -14,6 +14,7 @@
 |---|---|---|---|---|
 | 🔴 待办 | Mimosa 的「完整审计」达不成：12-01 深度扫描两次都是 0 findings，但自评「不确定」—— 只选了 9 个文件、两个阶段 partial，提交时仍提示 `python_ast` 等不可用 | 44补记3、46 | 定口径：接受「结论只对那 9 个文件成立」，还是换手段补审（钩子的 stdin 解析、路径与规则解析） | 已封印，ID 与 seal 见第 46 段补记1；它的契约写明 partial 阶段不得作全项目安全声明 |
 | 🔴 待办 | 体检加一面看远端 CI 最近一次结果：`main` 的 CI 红了一夜没人发现，本地体检与定时任务都不看远端 | 46 | 用 `gh run list --json`（GitHub 的 API 通）；`--ci` 模式、没有 `gh` 或连不上时跳过 | 第 46 段 |
+| 🔴 待办 | 验证子 agent 路由在新会话生效：让它审一次最近提交，看是否并行派 `standards-reviewer` + `spec-reviewer` 而不是自己动手 | 48 | 不奏效就查：全局 AGENTS.md 是否注入、清单行的 description 是否已换成触发式 | 三层修复见第 48 段 |
 
 ---
 
@@ -1684,3 +1685,26 @@ project-guardrails 1.1.15 / impeccable 4.12.5（激活清单的更新时刻 02:3
 - `09afd86` —— 项目技能（验收技能的那处订正）。
 - 本笔 —— 书账：本段、账本投影、里程碑史（12-01 下半日的长期结论；并把里程碑史里两处「还没有提交」的过时指针
   换成提交范围）。
+
+## 2026-12-03(第48段)子 agent 装了不被派发的根因与三层修复 — 宿主没有分配器；路由母本入库、description 改触发式、全局部署副本逐字对齐
+
+**做了什么**：
+
+- **根因**（读 zcode.cjs + 探针 + 派发记录）：宿主没有「按任务分配」这一步 —— 执行入口 `subagent_type ?? general-purpose`
+  静默回落不报错；主模型选人只看清单行 `- <名>: <description> (Tools: …)`，系统提示词不在其中。本机 384 条派发记录里，
+  四个自定义定义的 10 次全是 12-01 装完当天的验收探针。机制事实归档在项目技能 `zcode-host-internals` 三节
+  （派发记录在 `~/.zcode/cli/agents/` 下的 `metadata.json`，类型字段是 `profileId`）。
+- **修复三件**：① 新增 `subagents/AGENTS.md` 路由片段母本（场景 → 类型点名），README 新增「路由片段怎么用」一节，
+  体检 F 面与 `subagents.test` 豁免该文件（它不是子智能体定义）；② `standards/spec/researcher` 三个 definition 的
+  description 改触发式并同步安装态（`implementer` 保持 —— 按设计由人开票指派）；③ 用户全局 AGENTS.md 部署母本正文，
+  脚本验证逐字一致。顺带：`check-md-links` 默认集补 `subagents/` —— 原默认集（根 `*.md`、`.agents/`、`docs/`）
+  从未查过这个目录。
+- 插件不配路由的理由（已对用户说明）：钩子自动触发、命令人调、技能自带 description；真正缺点名的只有子 agent 这层。
+
+**验证证据**：158 测试全过；体检 F 面 4 定义全绿；链接检查 77 条（+8，恰为 subagents 目录的 8 条）全可达；
+母本正文 == 全局部署副本 = true；`git check-ignore` 无输出；体量闸 exit 0（28 段，段头 0 畸形）。
+
+**账本动作**：+1 行 🔴（路由实效的新会话验证）。
+
+**提交**：`46a374e` fix(scripts) · `3754afa` docs(skills) · 本段 docs(handoff)。改动生效都要开新会话
+（agent 定义会话启动时读、AGENTS.md 会话级注入）。
