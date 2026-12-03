@@ -1,7 +1,8 @@
 // 子智能体的分发源（subagents/<名>.md）与它的漂移比对（scripts/healthcheck.mjs 的 F 面）。
 //
 // 两件事：
-//   1. 分发源的规格。每个文件都是「复制到 ~/.zcode/agents/ 就能用」的成品：name 与文件名一致、
+//   1. 分发源的规格。每个文件都是「复制到 ~/.zcode/agents/ 就能用」的成品（`AGENTS.md` 是路由片段母本，
+//      不是定义，不在此列）：name 与文件名一致、
 //      description 必填、工具是列表且不含 Agent、评审角色只读、不钉模型（换一台机器也对）。
 //      2026-12-01 立这个目录的直接原因：设置页的勾选清单里没有 Skill，implementer 要它只能靠文件 ——
 //      所以分发源里必须已经写好，用户只管复制。
@@ -41,7 +42,7 @@ function parse(text) {
 
 test("分发源：恰好四个文件，每个都是复制过去就能用的成品", () => {
   assert.deepEqual(
-    readdirSync(DIR).filter((f) => f.endsWith(".md") && f !== "README.md").map((f) => f.slice(0, -3)).sort(),
+    readdirSync(DIR).filter((f) => f.endsWith(".md") && f !== "README.md" && f !== "AGENTS.md").map((f) => f.slice(0, -3)).sort(),
     [...NAMES].sort(),
   );
   for (const name of NAMES) {

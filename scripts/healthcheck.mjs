@@ -361,7 +361,7 @@ function checkSubagentDrift() {
   if (!existsSync(srcRoot)) return;
   console.log("  -- 子智能体：subagents/<名>.md ↔ ~/.zcode/agents/（模型与推理档位是本机设置，不比）");
   const destRoot = join(homedir(), ".zcode", "agents");
-  for (const file of readdirSync(srcRoot).filter((f) => f.endsWith(".md") && f !== "README.md").sort()) {
+  for (const file of readdirSync(srcRoot).filter((f) => f.endsWith(".md") && f !== "README.md" && f !== "AGENTS.md").sort()) {
     const dest = join(destRoot, file);
     if (!existsSync(dest)) {
       console.log(`  ⏭️ ${file}: 本机未安装，跳过`);
