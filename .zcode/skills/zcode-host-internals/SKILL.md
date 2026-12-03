@@ -1,15 +1,15 @@
 ---
 name: zcode-host-internals
 description: 改 skill 清单预算、定义子 agent、查宿主对 frontmatter 与钩子的真实行为时用：ZCode 宿主内部机制的读法与实测事实 —— 清单预算怎么记账与估算、子 agent 怎么核实、skill / 命令 / 子 agent 怎么选。
-when_to_use: 文档没写或与实测不符、要从程序包读出真值；skill 数量逼近预算或清单只剩名字；插件里的 agents/ 调不到；vendor 上游 skill 前算成本。
+when_to_use: 文档没写或与实测不符、要从程序包读出真值；skill 数量逼近预算或清单只剩名字；插件里的 agents/ 调不到；自定义子 agent 装了却不被派发；vendor 上游 skill 前算成本。
 metadata:
   author: agent
-  version: 1.1.0
+  version: 1.2.0
 ---
 
 # zcode-host-internals — ZCode 宿主内部机制
 
-以下事实 2026-11-30 至 12-01 在桌面版 4.0.0 上读自程序包并发探针实证，构建版本会变；标「未实测」的是只读到代码、
+以下事实 2026-11-30 至 12-03 在桌面版 4.0.0 上读自程序包并发探针实证，构建版本会变；标「未实测」的是只读到代码、
 没跑过。定义子 agent、vendor 上游、改插件之前，与现实对不上的那条先重测。
 
 ## 一、文档与实测对不上时怎么核实
@@ -106,9 +106,19 @@ metadata:
 
 ## 三、自定义子 agent
 
-写法、安装、设置页、验收、排错与「没有验证过的」清单，**唯一的一份说明是 `subagents/README.md`**；这里只留怎么核实。
+写法、安装、设置页、验收、排错与「没有验证过的」清单，**唯一的一份说明是 `subagents/README.md`**；这里只留派发机制与怎么核实。
 
-- **调用**：Agent 工具的 `subagent_type` 填 profile 的 `name`。
+- **派谁由主模型定，宿主里没有「分析任务再分配」的那一步**（2026-12-03 读自 `zcode.cjs`）。宿主只做两件事：
+  - **发清单**：把可用类型发进对话（`collectAgentListingAttachment`；首次带表头 `Available agent types for the Agent tool:`，
+    之后只发增减的差量）。每行 `- <name>: <description> (Tools: <工具表>)`（`formatAgentProfileForPrompt`）——
+    description 原文不截断、换行折成空格，系统提示词不进清单。
+  - **按名字找 profile**：执行入口是 `subagent_type ?? general-purpose` —— **不填类型静默派 `general-purpose`**，不报错。
+    名字先精确匹配，再按 NFKC、小写、去掉空白 / 连字符 / 下划线归一后匹配，唯一命中才算数，否则报 not found 或
+    ambiguous 并列出可用类型（`resolveAgentProfileByType`）。
+  可读名里带 `Agent` 的函数没有一个是按任务选类型的，`subagent_type` 只出现在参数定义、执行入口与两处结果回读里。
+  ⇒ 自定义 agent 装了却不被派发，查两处：清单行里的 `description` 写的是不是触发条件；调用它的 skill / 命令 / 指令文件
+  有没有点名类型（写法在 README「文件怎么写」）。上游 `code-review`、`research` 的原文都没点名。
+- **调用**：Agent 工具的 `subagent_type` 填 profile 的 `name`，不填就是 `general-purpose`。
 - **探针一，有哪些类型**：填一个不存在的名字，宿主回 `Agent type 'X' not found. Available agents: ...` ——
   这行报错就是「当前有哪些类型」的实测，不花 token。
 - **探针二，定义有没有被读进来**：用 CreateSession 另开一个会话再探（测完归档）。定义是会话启动时读的，这与 skill
@@ -117,6 +127,11 @@ metadata:
   让它不调工具、只自述三行，写法见 README「装完先验收」。
 - **读代码时**：用户级目录由 `resolveUserSubagentRoot` 解析，定义由 `loadZCodeAgentProfiles` / `parseAgentProfileFromMarkdown`
   解析；插件自带 agent 的那条链与它调不到的线索，在 README「没有验证过的」。
+- **派发历史在哪**：`~/.zcode/cli/agents/sess_<父会话>/agent_<id>/metadata.json`，类型在 **`profileId`**
+  （没有 `agentType` / `subagentType` 字段），另有 `description`（主 agent 写的任务短题）、`createdAt`（UTC）、`status`、
+  `totalTokens`。按 `profileId` 计数就是「谁被派过、什么时候」的实测。12-03 实测：四个自定义 profile 的记录全是
+  装完当天（12-01）的验收探针，没有任务进行中自发派发的；查的时候最后一条停在 12-01 01:00，之后的派发还写不写
+  这里没有核实。
 
 ## 四、skill、命令、子 agent 怎么选
 

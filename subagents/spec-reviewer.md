@@ -1,6 +1,6 @@
 ---
 name: "spec-reviewer"
-description: "代码评审的 Spec 轴，只读。对照原始需求或规格审一段 diff，找出缺失、多做和做错的地方，每条引用规格原文，400 字以内。"
+description: "要对照原始需求或规格审一段 diff 时派它（代码评审 Spec 轴，与 standards-reviewer 成对并行）：只读，找缺失、多做与做错，每条引用规格原文，400 字以内。"
 color: blue
 tools:
   - Read

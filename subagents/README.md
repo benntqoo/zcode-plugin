@@ -1,9 +1,10 @@
 # subagents/
 
 子智能体定义的**分发源** —— 与 `skills/` 平行：那边一个目录一个技能，这边一个文件一个子智能体。
-每个 `.md` 都是成品，复制到 `~/.zcode/agents/` 就能用，不需要过设置页。
+每个 `<名字>.md` 都是成品，复制到 `~/.zcode/agents/` 就能用，不需要过设置页；
+[`AGENTS.md`](AGENTS.md) 不是定义，是派发路由的片段母本（用法见「路由片段怎么用」）。
 
-> 除本文件外，这个目录里的每个 `.md` 都是一个子智能体（体检与测试都按此认定），别的文档不要放进来。
+> 除本文件与 [`AGENTS.md`](AGENTS.md)（路由片段）外，这个目录里的每个 `.md` 都是一个子智能体（体检与测试都按此认定），别的文档不要放进来。
 
 | | `skills/` | `subagents/`（本目录） |
 |---|---|---|
@@ -23,13 +24,25 @@ cp subagents/<名字>.md <仓库>/.zcode/agents/          # 项目级：只在�
 
 别写成 `subagents/*.md` —— 那会把本文件一起拷进 `~/.zcode/agents/`（它没有前言，宿主静默丢弃，只是多一份不明所以的副本）。
 
-装完开新会话。更新时重新复制。
+装完开新会话。更新时重新复制。装完还要照下一节把路由片段并进你的 AGENTS.md —— 只装定义不配路由，多数会话仍派 `general-purpose`。
 ⚠️ `~/.zcode/cli/agents/` 是子 agent 的运行输出目录，不是定义目录 —— 放那里不报错，只是找不到。
 
 两个安装位的来历（读自程序包）：用户级是 `<storage.dir>/agents/`，`storage.dir` 配在 `~/.zcode/cli/config.json`，
 缺省 `~/.zcode`，所以是 `~/.zcode/agents/`。项目级只认 `<仓库>/.zcode/agents/` 顶层的 `.md` / `.markdown`，
 **不**像 skill 那样从 cwd 向上逐层找，也没有 `.agents/` 回退；附加目录（additional directories）的 `.zcode/agents/` 也算，
 名字前加目录名。
+
+## 路由片段怎么用
+
+宿主不按任务分配子 agent：模型选谁，看的是清单行 `- <名字>: <描述> (Tools: …)` 里的 `description`，
+和常驻规则里的点名。只装定义不配路由，多数会话仍派 `general-purpose`（2026-12-03 实测：四个定义装好后，
+两天里的 10 次派发全是装完当天的验收探针，没有一次任务进行中自发派出）。
+
+定义里的 `description` 已写成触发式，这是第一半；第二半是 [`AGENTS.md`](AGENTS.md)：
+把正文里从 `# 子 agent 派发` 起的整段复制进你的 `~/.zcode/AGENTS.md`（用户级，所有项目生效）
+或某个仓库根的 `AGENTS.md`（只该项目生效）。改动先落这个母本文件，再同步到各机器 —— 别两处各改各的。
+片段里提到的 `code-review`、`research` 两个 skill 来自本仓库 `skills/`；没装它们片段也能用，
+触发词的后半句（「审这段 diff」「查官方说法」）独立成立。
 
 ## 当前收录
 
@@ -65,7 +78,8 @@ cp subagents/<名字>.md <仓库>/.zcode/agents/          # 项目级：只在�
 ## 和已装的 skill 怎么配合
 
 - **`code-review`** 的第 4 步是「并行派两个子 agent，并把坏味道基线贴进提示词」。有了命名 agent，基线已经在它的定义里。
-  照 skill 走、重复贴一遍无害；或者直接说「派 `standards-reviewer` 和 `spec-reviewer` 审 X」。
+  skill 原文（上游，零改动）没写类型，派不派命名的由主 agent 当场决定；要指定就说「派 `standards-reviewer` 和
+  `spec-reviewer` 审 X」，基线重复贴一遍无害。
 - **`research`** 的正文是「派一个后台 agent」，有了 `researcher` 就点名用它。
 - **`grilling`** 里「事实交给子 agent 去查」那一步：代码库里的事实用内置的 `Explore`，要查文档的用 `researcher`。
 
@@ -74,7 +88,7 @@ cp subagents/<名字>.md <仓库>/.zcode/agents/          # 项目级：只在�
 ```markdown
 ---
 name: "standards-reviewer"          ← 与文件名一致，只用字母、数字、连字符；宿主按它登记类型
-description: "给模型看的简短说明"    ← 必填，模型据此决定何时派它
+description: "给模型看的简短说明"    ← 必填；写成触发条件，见代码块下第一条
 color: purple                        ← 只影响显示
 tools:                               ← 必须显式写出；不写等于继承全部
   - Read
@@ -84,6 +98,10 @@ injectAgentsMd: true                 ← 仓库的 AGENTS.md 进它的上下文
 系统提示词……                          ← 必填
 ```
 
+- **`description` 写「什么时候派它」，触发条件放开头。** 主 agent 选谁，看的就是清单行 `- <name>: <description> (Tools: …)`
+  里的这一句，它的系统提示词此时还读不到；写成「我是谁、我怎么工作」的，只有被点名时才轮得到。同理，要它出场的 skill、
+  命令、指令文件规则都写出 `name` —— 调用时不填 `subagent_type`，宿主一律派 `general-purpose`。宿主怎么选人、
+  怎么查派发记录，见项目技能 `zcode-host-internals` 三节。
 - **工具表显式写出。** 工具白名单生效，没列的就没有，`Skill` 也在其列。不写 `tools` 等于继承全部：你装的所有 MCP 工具的
   定义都会进这个子 agent 的上下文，每次派发都先为此付钱（实测同一个三行问题，继承全部的用了约 5.6 万 token，受限的约 6 千）。
 - **`Skill` 只能用文件给。** 设置页的勾选清单固定九项（`Read`、`Grep`、`Glob`、`Bash`、`Edit`、`Write`、`WebFetch`、`WebSearch`、
@@ -169,6 +187,7 @@ tools: [Read, Skill]
 |---|---|---|
 | `Agent type 'X' not found. Available agents: …` | 文件不在用户级目录；或还没开新会话；或前言缺 `name` / `description` | 先做上面的探针，逐项排除 |
 | 找不到，但文件明明在 `%USERPROFILE%\.zcode\cli\agents\` | 那是运行输出目录，不是定义目录 | 挪到 `%USERPROFILE%\.zcode\agents\` |
+| 清单里有它，任务里却从不派它 | 宿主不按任务分配，派谁由主 agent 看清单行的 `description` 决定；不填类型默认派 `general-purpose` | `description` 改写成触发条件（「文件怎么写」）；要它出场的 skill / 命令 / 规则里点名；并在 AGENTS.md 里放路由片段（「路由片段怎么用」） |
 | 子 agent 很慢，还没干活就很贵 | 用了「默认所有权限」，所有 MCP 工具的定义都进了它的上下文 | `tools` 里显式写出需要的工具；照分发源重新复制 |
 | 子 agent 调不了 skill | `tools` 里没有 `Skill` | 照分发源重新复制；或直接在文件里加 `- Skill` |
 | 子 agent 能改文件、能跑任意命令 | `tools` 没写成列表，被当成继承全部；或清单里勾了 `Edit`、`Write` | 只读的角色写成 `Read`、`Bash`；调研角色只留 `Write`，去掉 `Edit` |
@@ -196,5 +215,5 @@ tools: [Read, Skill]
 
 ## 依据
 
-以上行为 2026-11-30 至 12-01 在 ZCode 桌面版 4.0.0 上实测或读自程序包。核实方法与更多事实见项目技能 `zcode-host-internals`。
+以上行为 2026-11-30 至 12-03 在 ZCode 桌面版 4.0.0 上实测或读自程序包。核实方法与更多事实见项目技能 `zcode-host-internals`。
 11 条 skill 的来源与取舍见 [`docs/upstream/mattpocock-skills/README.md`](../docs/upstream/mattpocock-skills/README.md)。

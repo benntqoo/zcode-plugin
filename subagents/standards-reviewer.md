@@ -1,6 +1,6 @@
 ---
 name: "standards-reviewer"
-description: "代码评审的 Standards 轴，只读。对照仓库自己写明的编码规范和一组固定的坏味道基线审一段 diff，每条发现引用规范条目或点名的坏味道，400 字以内。"
+description: "要按仓库编码规范与坏味道基线审一段 diff 时派它（代码评审 Standards 轴，与 spec-reviewer 成对并行）：只读，每条发现引用规范条目或点名的坏味道，400 字以内。"
 color: purple
 tools:
   - Read

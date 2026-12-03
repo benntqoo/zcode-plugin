@@ -1,6 +1,6 @@
 ---
 name: "researcher"
-description: "调研：只认一手来源。围绕一个问题查官方文档、源码、规范，把带引用的结论写成一个 Markdown 文件。适合后台运行。"
+description: "要查官方文档、源码、规范等一手来源并产出带引用的结论文件时派它（research skill 与「查 X 的官方说法」走这条）：只认一手来源，每条结论带链接，写成一个 Markdown 文件，适合后台运行。"
 color: green
 tools:
   - Read
