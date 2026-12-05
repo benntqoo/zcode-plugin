@@ -12,7 +12,7 @@
 
 | 状态 | 事项 | 来源段 | 下一步 / 触发线 / 验证日期 | 备注 |
 |---|---|---|---|---|
-| 🔴 待办 | Mimosa 的「完整审计」达不成：12-01 深度扫描两次都是 0 findings，但自评「不确定」—— 只选了 9 个文件、两个阶段 partial，提交时仍提示 `python_ast` 等不可用 | 44补记3、46 | 定口径：接受「结论只对那 9 个文件成立」，还是换手段补审（钩子的 stdin 解析、路径与规则解析） | 已封印，ID 与 seal 见第 46 段补记1；它的契约写明 partial 阶段不得作全项目安全声明 |
+| 🔴 待办 | Mimosa 提交门禁的收尾姿态（技术侧已查清并调好，见第 49 段）：提示能缩小不能根除 —— callgraph 动态派发是结构性缺口 | 49 | 用户二选一：保留缩码后的提示（默认），或设 `MIMOSA_NO_GIT_GATE=1` 关门禁 | 策略文件已调好、误报清零；诊断与策略语义见技能 `mimosa-gate-diagnostics` |
 | 🔴 待办 | 体检加一面看远端 CI 最近一次结果：`main` 的 CI 红了一夜没人发现，本地体检与定时任务都不看远端 | 46 | 用 `gh run list --json`（GitHub 的 API 通）；`--ci` 模式、没有 `gh` 或连不上时跳过 | 第 46 段 |
 | 🔴 待办 | 验证子 agent 路由在新会话生效：让它审一次最近提交，看是否并行派 `standards-reviewer` + `spec-reviewer` 而不是自己动手 | 48 | 不奏效就查：全局 AGENTS.md 是否注入、清单行的 description 是否已换成触发式 | 三层修复见第 48 段 |
 
@@ -1708,3 +1708,42 @@ project-guardrails 1.1.15 / impeccable 4.12.5（激活清单的更新时刻 02:3
 
 **提交**：`46a374e` fix(scripts) · `3754afa` docs(skills) · 本段 docs(handoff)。改动生效都要开新会话
 （agent 定义会话启动时读、AGENTS.md 会话级注入）。
+
+## 2026-12-03(第49段)Mimosa 提交门禁提示的根因与调优 — 密封插件只能行为观察；策略文件已调好误报清零；提示结构性无法根除，姿态待用户拍板
+
+**起因**：用户要求修复「git commit 前 Mimosa 持续提示扫描结论不完整」（第 44 段补记3 遗留、账本挂着的那条）。
+
+**诊断**（按 diagnosing-bugs 纪律；反馈回路 = 直调 git-gate veneer 喂合成 payload，2 秒一跑）：
+
+- 插件 1.0.4 是密封分发（AES-GCM 密文 + veneer），读代码不可行；全部结论来自行为观察。
+- 门禁每次 commit 前**现跑**审计（290 文件、五阶段、约 1 秒），与密封深扫无关 —— 藏走
+  `~/.mimosa/security-scans` 提示一字不变。
+- 消息选择逻辑：findings>0 → 报 findings + ask；findings=0 → 回落 INCONCLUSIVE 缺口清单（open 模式
+  fail-open 放行）。
+- 三缺口 ↔ doctor 一一对应：PyCG 未配置、Semgrep 进程不可用、JS 动态派发 callgraph（**结构性**；
+  审计自己的 sealed coverage 五阶段全 completed 也留着这条）。垫真 python3、PATH 垫 pycg、
+  `MIMOSA_HOOK_STATUS=quiet` / `GIT_GATE_MODE` 均无效；`FAILURE_MODE=strict` 会 deny 提交。
+- `RegExp.exec()` 被误报为「Shell 执行策略违反」—— vendored 脚本三处全中。
+
+**做了什么**：
+
+- `mimosa policy init` 生成 `.mimosa/security-policy.json`（gitignored，换机器要重建），按本仓事实调优：
+  `http:` + localhost 放行、`forbidShell` / `blockPrivateNetworks=false`（本仓脚本合法起 shell 连本地
+  服务）。误报 17→0、真 findings 会拦 —— 门禁从「永远 INCONCLUSIVE 噪声」变成 graded 语义。
+- Semgrep 托管运行时**安装失败**（2026-12-03）：CLI 内部 pip 对 PyPI 的下载 ETIMEDOUT（本机到 PyPI 约
+  1 MB/min，Semgrep 全量拉不完）；`~/.zcode/mimosa-runtime` 留有失败 staging 残余（27 MB，重装前可整目录删）。
+  装成后 `library_source` 码应消失、提示缩到只剩 callgraph 一码 —— 但 PyPI 网速不解决它就装不上，这是环境限制。
+- PyCG：pip 用户级 site，doctor 不认 PATH，配置入口密封 —— 放过（本仓无 .py 源码）。
+
+**验证证据**：直调探针 10+ 轮对照（藏密封扫描 / 垫 python3 / env 矩阵 / 策略开关逐个变量）；策略调优后
+findings 17→10→3→0；探针用假 session_id，`.mimosa` 无 diag 残留；`git status` 干净。
+⚠️ 直调探针在安装失败善后窗口出现过 4 连「安静」假象、随后复归 INCONCLUSIVE —— 直调结论要多次取稳再报，
+单轮安静不算数。
+
+**沉淀**：技能 `mimosa-gate-diagnostics`（新建）；`mimosa-guarded-edits` 1.6.0 补「写类子命令 + js 路径」
+误拦形态；memory 收件箱 1 条候选（99b6762888bed3c4）。
+
+**账本动作**：🔴「Mimosa 完整审计」收窄为「选收尾姿态」—— 技术侧完成，等用户二选一
+（保留缩码后的提示 / `MIMOSA_NO_GIT_GATE=1` 关门禁）。
+
+**提交**：本段写入时用户没有说提交，改动留在工作区（技能两份、HANDOFF、memory 收件箱）。
