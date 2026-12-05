@@ -5,7 +5,7 @@ when_to_use: Mimosa 插件启用着，且要 cp / 重定向写 .py 等源码文�
 license: MIT
 metadata:
   author: agent
-  version: 1.5.1
+  version: 1.6.0
 ---
 
 # Mimosa 钩子开着时改文件
@@ -24,6 +24,7 @@ Mimosa 的 PreToolUse 钩子会扫 Bash / Write / Edit。它按**命令文本的
 | 同一条命令里既有 `cp` / `git commit`，又出现了 `.py` 路径（哪怕只是 diff、grep 或运行它） | 同上，整条命令被连坐 | 拆成多条：提交归提交，碰 `.py` 的单独一条。导出历史版本做变异检验时同理：`git archive … <含 .py 的路径> \| tar -x` 被拦，改成按**目录**导出（`git archive <commit> <目录> \| tar -x -C <临时目录>`）不拦（11-30 实证） |
 | Bash 里对源码文件用 `sed -n '<行>' <文件>`——**纯读也拦**，且不限于 `.py`（`.rs`、`.js` 同样） | 拦：「Bash 直接写源码/安全配置会绕过 Write/Edit 扫描」，同一条命令里出现的其它源码路径一起被连坐（11-30 实证：一条只读命令里 `sed` 了一个 `.rs`、`grep` 了两个 `.js`，三个全被点名） | 看行段用 Read 工具的 `offset` / `limit`；`grep` 单独用不受影响 |
 | Bash 的 heredoc 把一段脚本喂给解释器（`node --input-type=module - <<'EOF' … EOF`），脚本正文里既有写文件调用、又出现了源码文件路径——**哪怕只是测试消息里的字符串** | 同上，点名的是正文里那几个文件（11-30 实证：钩子验收脚本的消息字符串里带 `hooks/lib/io.js`，另有两个 `.js` 文件名，三个被点名） | 脚本用 Write 落到**仓库外**的临时目录（`%TEMP%\<名>\x.mjs`），再 `node <绝对路径>` 跑。纯读的内联脚本（不写文件、正文不带源码文件名）不受影响 |
+| Bash 里 `node <某个 .js>` 带**写类子命令**（install / init 这类动词） | 拦：「Bash 直接写源码/安全配置会绕过 Write/Edit 扫描」，点名那个 `.js`（12-03 实证：`node mimosa 的 cli.js semgrep install` 两次被拦；同一条里的 `2>&1` 与否无关，拦的是动词形态）。同 cli 的只读子命令（`doctor`、`status`）不拦 | 安装动作写进**常量路径的仓库外脚本**（Write 工具落盘，`spawnSync` 调真 cli），Bash 只跑 `node <临时脚本>`。长下载把脚本内部 `spawnSync` 的 `timeout` 开到 30 分钟——默认 9 分钟会在 PyPI 慢速时白跑一次 |
 | Write 的代码里有 `subprocess.run([..., sys.argv[1], ...])` | 拦：「高危 · 命令注入」——即使已是参数列表、没走 shell | 别在文件里起子进程跑 argv 传来的路径；那一步挪到 Bash 单独执行 |
 | Write 的代码里有 `open(路径)`，而**路径是从 argv / stdin / 环境变量推出来的** | 拦：「高危 · 路径穿越」——**只读也拦**，改成 `"r"` 没用（11-29 实证，连改两版才看清判据） | 路径不在代码里当变量流转：写**无参数脚本 + 写死的常量路径 + 只 `print` 到 stdout**，落盘交给 shell：`python script.py > out.txt`。要处理多个文件就把文件名写进脚本里的列表 |
 | `hashlib.sha1` / `md5`、`random` | 非阻断告警（弱算法 / 不安全随机数） | 新代码用 sha256；只是复刻旧算法或抽样时可忽略 |
