@@ -22,6 +22,11 @@
   「用户级遮蔽项目级」盯前者。子智能体的用户级目录只有 `~/.zcode/agents/`，写法与装法见 `subagents/README.md`。
 - **用户级钩子在 `~/.zcode/hooks/`**：不属于本市场的四个插件；不是 git 仓库，别处也没有源文件，只此一份，
   要改只能就地改。开场注入里「[session-context] 仓库状态」那段就是它写的。
+- **Mimosa 提交门禁的提示是结构性的，别再当 bug 修**（2026-12-03 实证）：门禁无 findings 时回落
+  INCONCLUSIVE 缺口清单；三缺口里 PyCG 配置入口密封、Semgrep 托管运行时因 PyPI 网速装不上（失败残余在
+  `~/.zcode/mimosa-runtime`）、callgraph 动态派发消不掉。`.mimosa/security-policy.json`（gitignored，
+  换机器要重建）已调好：误报清零、真 findings 会拦。姿态二选一记在账本；诊断法与策略语义见技能
+  `mimosa-gate-diagnostics`。
 
 ## 协作口径
 
