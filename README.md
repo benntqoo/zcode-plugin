@@ -1,21 +1,50 @@
-# zcode-plugin
+<p align="center">
+  <img src="docs/images/banner.png" alt="zcode-plugin — Open plugin marketplace &amp; skill library for ZCode" width="100%" />
+</p>
 
-**ZCode 的开源插件市场与技能库** —— 补上 ZCode 缺失的三条机制（记忆闭环、项目护栏、经验沉淀），并引入上游的设计能力与工程纪律 skill。
+<h1 align="center">zcode-plugin</h1>
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![Platform](https://img.shields.io/badge/platform-ZCode-blue)
-![Marketplace](https://img.shields.io/badge/marketplace-local%20directory-8A2BE2)
-![Node](https://img.shields.io/badge/hooks-node%20process-green)
+<p align="center">
+  <strong>ZCode 的开源插件市场与技能库</strong> —— 补上 ZCode 缺失的三条机制（记忆闭环、项目护栏、经验沉淀），并引入上游的设计能力与工程纪律 skill。
+</p>
 
-[English](README.en.md) | 简体中文
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b.svg" alt="License: MIT" /></a>
+  <img src="https://img.shields.io/badge/platform-ZCode-2563eb" alt="Platform: ZCode" />
+  <img src="https://img.shields.io/badge/marketplace-local%20directory-7c3aed" alt="Marketplace: local directory" />
+  <img src="https://img.shields.io/badge/hooks-node%20process-d97706" alt="Hooks: node process" />
+</p>
+
+<p align="center">
+  <a href="README.en.md">English</a> · <strong>简体中文</strong>
+</p>
 
 仓库根本身就是一个 **ZCode 本地插件市场**：把本目录添加为市场源，即可安装下列全部插件。
 
 ---
 
-## 提供的工具
+## 亮点
 
-### 插件（走市场安装）
+- **开箱即用的本地插件市场**：仓库根即市场源，四款插件分别补齐记忆闭环、项目护栏、经验沉淀与设计能力。
+- **绕开工作区 hooks 信任闸**：`project-guardrails` 以用户级插件代读项目声明，零配置自动注入待办账本索引，按需启用工具规则。
+- **可审计的记忆与经验沉淀**：`memory-loop` 摒弃低信噪比自动抓取，改为收尾写事实候选 + 按需蒸馏进 `MEMORY.md`；`skill-forge` 将多步任务经验沉淀成项目级 skill 或命令。
+- **内置上游设计能力与工程纪律**：vendor `pbakaus/impeccable`（24 个设计动词 + 62 条确定性检测规则）与 `mattpocock/skills`（11 条工程纪律 skill），并附 4 个可直接复制使用的子智能体。
+- **双传感器自检与轻量遥测**：提供 8 面体检脚本、单元测试、钩子回归与 GitHub Actions 定时检查；钩子仅在本地记录轻量遥测，无任何外传上报。
+
+---
+
+## 快速安装
+
+1. ZCode → **Settings → Plugins** → **Create → Add marketplace** → 选本仓库目录（克隆到本地即可）
+2. 市场里对目标插件点 **Install**（默认启用）
+3. **回到会话再发一条消息，或开新会话** —— hook 配置在会话启动或恢复时加载，运行中的回合不热加载；更新后回到原会话再发一条消息也会重新加载（2026-11-30 实测）
+4. **仅 `skill-forge` 有必做的一步**：把三条铁律追加到 `~/.zcode/AGENTS.md`（可复制全文见 [`plugins/skill-forge/README.md`](plugins/skill-forge/README.md)「安装」第 4 步）。其余三个插件开箱即用——约定注入、工具规则、设计扫描全部由钩子自带，**不要**再往 `AGENTS.md` 抄一遍（重复写会形成第二个真值源，漂移比缺失更糟）。唯一的可选项是 `memory-loop`：想让 agent 收尾时更稳定地写事实，可在仓库 `AGENTS.md` 加一行「收尾时用 `/memory-add` 写事实候选」——钩子每个会话也会提示一次，不加照样能用
+
+要求：ZCode 桌面版；钩子进程依赖 PATH 上能解析到 `node`——所有钩子脚本都是 `.mjs`（显式的 ESM，不依赖 Node 的模块语法探测；2026-11-30 之前 `skill-forge` 的两个钩子是 `.js` 文件却用 ESM 语法，要 Node ≥ 22.7 才能跑）。开发与 CI 用的是 Node 22，更低的版本没有专门验证过；`impeccable` 的设计钩子在 Windows 先试 `sh`、起不来再退 `cmd.exe`——钩子进程继承的是桌面应用的 PATH，不是 Bash 工具的 Git Bash PATH，本机 `sh` 不在其中、实际跑的是回退（`cmd /c impeccable.cmd`）。
+
+---
+
+## 插件表
 
 | 插件 | 版本 | 类型 | 一句话 |
 |---|---|---|---|
@@ -24,7 +53,11 @@
 | [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.15 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
 | [`impeccable`](plugins/impeccable/README.md) | 4.12.5 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
 
-#### skill-forge —— 经验自动沉淀
+---
+
+## 各插件说明
+
+### skill-forge —— 经验自动沉淀
 
 任务收尾时，agent 若走了 5 步以上、踩过非显然的坑、或定下了会重复用到的约定，会自动把经验写成项目级 skill（落在 `<repo>/.zcode/skills/`，随 git 走、可 review）。只会在人明确下令时才跑的多步流程则写成命令（`.zcode/commands/`），不占 skill 清单预算。
 
@@ -32,7 +65,7 @@
 - **钩子**：`Stop`（沉淀提醒）+ `SessionStart`（compact/clear 后重注入规则）
 - **用法**：钩子装完即生效；三条铁律需追加到 `~/.zcode/AGENTS.md` 才常驻（主渠道——钩子只在 compact/clear 后补刀），可复制全文见其 README「安装」第 4 步
 
-#### memory-loop —— 记忆闭环
+### memory-loop —— 记忆闭环
 
 让「文档没写、但换个会话还会再踩」的事实跟着仓库走：agent 在收尾时把事实写进 `<repo>/.agents/memory/inbox/`（一条一个文件，同文自动去重），用 `/memory-loop` 蒸馏进 `MEMORY.md`，新会话开场自动注入。**不做自动抓取** —— 截「回复前 400 字」当候选的做法已废弃（实测三个仓库 511 条候选九成以上是被截断的汇报开头，头一批 274 条只蒸出 3 条事实）。
 
@@ -41,7 +74,7 @@
 - **目录**：默认 `<repo>/.agents/memory/`，可用 `.agents/guardrails.json` 的 `memory.dir` 改（仅收仓库内相对路径）
 - **入库**：`MEMORY.md` 随仓库提交；收件箱 `inbox/` 私人仓可入库（未蒸馏的事实换设备也在，且多设备同时写不冲突），**公开仓应忽略**
 
-#### project-guardrails —— 项目护栏
+### project-guardrails —— 项目护栏
 
 工作区级 hooks 默认「待信任」，项目自带约束门槛高。本插件以**用户级**插件代读项目声明，绕开信任闸：
 
@@ -61,7 +94,7 @@
 - **命令**：`/guardrails init`（从现有约定拟出 `context`）· `/guardrails check`（只校验不改）· `/guardrails <一段描述>`（翻译成规则，确认后写入）
 - **钩子**：`SessionStart` ×2（规则注入 + 账本索引，独立失败域）+ `PreToolUse`（工具规则）
 
-#### impeccable —— 设计能力（vendor 适配）
+### impeccable —— 设计能力（vendor 适配）
 
 上游 24 个设计动词（`polish` / `critique` / `audit` / `bolder`…）+ 62 条确定性 AI-slop 检测器（Rust 引擎，无需 LLM）+ 自动设计钩子。上游文件零改动，适配层为 wrapper / 命令路由 / 钩子桥。
 
@@ -110,14 +143,41 @@ cp subagents/{standards-reviewer,spec-reviewer,researcher,implementer}.md ~/.zco
 
 `implementer` 要的 `Skill` 不在设置页的勾选清单里，只能靠文件给 —— 这是把它们做成文件分发的原因。文件写法、验收与排错见 [subagents/README.md](subagents/README.md)。
 
-## 安装
+---
 
-1. ZCode → **Settings → Plugins** → **Create → Add marketplace** → 选本仓库目录（克隆到本地即可）
-2. 市场里对目标插件点 **Install**（默认启用）
-3. **回到会话再发一条消息，或开新会话** —— hook 配置在会话启动或恢复时加载，运行中的回合不热加载；更新后回到原会话再发一条消息也会重新加载（2026-11-30 实测）
-4. **仅 skill-forge 有必做的一步**：把三条铁律追加到 `~/.zcode/AGENTS.md`（可复制全文见 [`plugins/skill-forge/README.md`](plugins/skill-forge/README.md)「安装」第 4 步）。其余三个插件开箱即用——约定注入、工具规则、设计扫描全部由钩子自带，**不要**再往 AGENTS.md 抄一遍（重复写会形成第二个真值源，漂移比缺失更糟）。唯一的可选项是 memory-loop：想让 agent 收尾时更稳定地写事实，可在仓库 `AGENTS.md` 加一行「收尾时用 `/memory-add` 写事实候选」——钩子每个会话也会提示一次，不加照样能用
+## 架构与目录
 
-要求：ZCode 桌面版；钩子进程依赖 PATH 上能解析到 `node`——所有钩子脚本都是 `.mjs`（显式的 ESM，不依赖 Node 的模块语法探测；2026-11-30 之前 skill-forge 的两个钩子是 `.js` 文件却用 ESM 语法，要 Node ≥ 22.7 才能跑）。开发与 CI 用的是 Node 22，更低的版本没有专门验证过；`impeccable` 的设计钩子在 Windows 先试 `sh`、起不来再退 `cmd.exe`——钩子进程继承的是桌面应用的 PATH，不是 Bash 工具的 Git Bash PATH，本机 `sh` 不在其中、实际跑的是回退（`cmd /c impeccable.cmd`）。
+### 为什么是这些插件
+
+ZCode 的系统提示管线不弱，弱的是**可编程性与可移植性**。本仓库全部插件都在补机制缺口：
+
+| ZCode 原生 | 后果 | 补足插件 |
+|---|---|---|
+| 值得长期保留的事实没处放（规则、进度、细节各有载体，环境怪癖与外部行为没有） | 换个会话重踩一遍 | `memory-loop` |
+| 项目自带约束门槛高（工作区 hooks 待信任） | 约束进不了工具调用层 | `project-guardrails` |
+| 经验不沉淀、skill 库无观测 | 坑重踩、预算超限触发率骤降 | `skill-forge` |
+
+完整分析（含 7 个 hook 事件的字段级契约、`runnable` / `diagnosticOnly` / `unsupported` 三档兼容性清单）见 [`docs/analysis/zcode-capability-gaps.md`](docs/analysis/zcode-capability-gaps.md)。
+
+### 仓库布局
+
+```text
+zcode-plugin/
+├── marketplace.json        # 本地插件市场清单
+├── plugins/                # 四个插件包（skill-forge / memory-loop / project-guardrails / impeccable）
+├── skills/                 # 手动安装技能（doc-protocol + 11 条上游工程纪律 skill）
+├── subagents/              # 可复制即用的 4 个子智能体定义
+├── scripts/                # 体检、插件更新验收与 Markdown 链接检查脚本
+├── tests/                  # 单元与回归测试
+├── docs/                   # 能力缺口分析、上游归属说明与横幅资产
+├── .agents/                # 跨 agent 共享文档面（HANDOFF.md / history.md / archive/ / memory/）
+├── AGENTS.md               # 项目规则
+└── CONTRIBUTING.md         # 贡献指南与发版红线
+```
+
+**Agent 文档面统一约定（2026-11-28）**：项目规则在根 `AGENTS.md`，交接文档 `.agents/HANDOFF.md`（待办账本 + 日志段），里程碑史 `.agents/history.md`（单文件），冷层归档 `.agents/archive/`，记忆载体 `.agents/memory/`（`memory-loop`：蒸馏后的 `MEMORY.md` 入 git 随仓库同步换设备；候选收件箱 `inbox/` 私人仓可入库，公开仓应忽略）——`.agents/` 是跨 agent 共享目录，配置（`guardrails.json`）也在此。交接文档不在默认位置的老仓库，只改 `doc-budget.json` 里 `documents` 的 handoff 条目一处（如 `{"id": "handoff", "path": "docs/HANDOFF.md"}`，没写的阈值自动从默认补回）；账本 / 补记 / 段头三节的 `path` 默认跟随交接文档（2026-11-30 起），别把它们「补全」成字符串 —— 写了就各算一份，日后只改一处时它们不跟过去。
+
+---
 
 ## 自检与测试
 
@@ -132,19 +192,7 @@ node scripts/check-md-links.mjs . # Markdown 相对链接（挪动文档后必�
 
 单人使用没有外部报障渠道，所以钩子自带**轻量遥测**：每次输出/放行同步追加一行到 `~/.zcode/hooks/plugin-telemetry.jsonl`（512KB / 2000 行自动轮转，本机文件、无任何上报；`PLUGIN_TELEMETRY=off` 关闭）。入口的顶层兜底放行记成 `fail_open` 并带错误摘要 —— 钩子内部出过意外错误、当次输出已丢，这种事在 ZCode 日志里查不到，体检的 E 面会单独列出。GitHub Actions 在每次 push / PR 与每周一跑同一套（单测 + 钩子回归套件 + CI 模式体检，见 [`.github/workflows/health.yml`](.github/workflows/health.yml)），配合本地定时体检构成双传感器。
 
-**Agent 文档面统一约定（2026-11-28）**：项目规则在根 `AGENTS.md`，交接文档 `.agents/HANDOFF.md`（待办账本 + 日志段），里程碑史 `.agents/history.md`（单文件），冷层归档 `.agents/archive/`，记忆载体 `.agents/memory/`（memory-loop：蒸馏后的 `MEMORY.md` 入 git 随仓库同步换设备；候选收件箱 `inbox/` 私人仓可入库，公开仓应忽略）——`.agents/` 是跨 agent 共享目录，配置（guardrails.json）也在此。交接文档不在默认位置的老仓库，只改 `doc-budget.json` 里 `documents` 的 handoff 条目一处（如 `{"id": "handoff", "path": "docs/HANDOFF.md"}`，没写的阈值自动从默认补回）；账本 / 补记 / 段头三节的 `path` 默认跟随交接文档（2026-11-30 起），别把它们「补全」成字符串 —— 写了就各算一份，日后只改一处时它们不跟过去。
-
-## 为什么是这些插件
-
-ZCode 的系统提示管线不弱，弱的是**可编程性与可移植性**。本仓库全部插件都在补机制缺口：
-
-| ZCode 原生 | 后果 | 补足插件 |
-|---|---|---|
-| 值得长期保留的事实没处放（规则、进度、细节各有载体，环境怪癖与外部行为没有） | 换个会话重踩一遍 | `memory-loop` |
-| 项目自带约束门槛高（工作区 hooks 待信任） | 约束进不了工具调用层 | `project-guardrails` |
-| 经验不沉淀、skill 库无观测 | 坑重踩、预算超限触发率骤降 | `skill-forge` |
-
-完整分析（含 7 个 hook 事件的字段级契约、`runnable` / `diagnosticOnly` / `unsupported` 三档兼容性清单）见 [`docs/analysis/zcode-capability-gaps.md`](docs/analysis/zcode-capability-gaps.md)。
+---
 
 ## 文档导航
 
@@ -160,9 +208,16 @@ ZCode 的系统提示管线不弱，弱的是**可编程性与可移植性**。�
 | 里程碑史：蒸馏后的长期结论 | [history.md](.agents/history.md) |
 | 技能目录约定 | [skills/README.md](skills/README.md) |
 
+---
+
 ## 贡献
 
-欢迎 PR。新增插件/技能的完整流程、hooks 输出协议、实测踩坑清单见 [CONTRIBUTING.md](CONTRIBUTING.md)。注意两条红线：插件 `name` 必须匹配 `^[a-z0-9][a-z0-9._-]{0,127}$`；发版时**版本号四处一起动**——插件的 `plugin.json`、根 `marketplace.json`、以及本文件与 `README.en.md` 的插件表（更新检测口径，少一处就漏同步）。
+欢迎 PR。新增插件/技能的完整流程、hooks 输出协议、实测踩坑清单见 [CONTRIBUTING.md](CONTRIBUTING.md)。注意两条红线：
+
+1. 插件 `name` 必须匹配 `^[a-z0-9][a-z0-9._-]{0,127}$`；
+2. 发版时**版本号四处一起动**——插件的 `plugin.json`、根 `marketplace.json`、以及本文件与 `README.en.md` 的插件表（更新检测口径，少一处就漏同步）。
+
+---
 
 ## 许可证
 
@@ -171,3 +226,10 @@ ZCode 的系统提示管线不弱，弱的是**可编程性与可移植性**。�
 `impeccable` 插件 vendor 自 [pbakaus/impeccable](https://github.com/pbakaus/impeccable)（**Apache-2.0**，版权属 Paul Bakaus 及贡献者，见 [plugins/impeccable/LICENSE](plugins/impeccable/LICENSE) 与 [NOTICE.md](plugins/impeccable/NOTICE.md)）。其上的适配层随本仓库以 MIT 分发。
 
 `skills/` 下来自 [mattpocock/skills](https://github.com/mattpocock/skills) 的 11 条技能 vendor 自上游（**MIT**，版权属 Matt Pocock，见 [docs/upstream/mattpocock-skills/LICENSE](docs/upstream/mattpocock-skills/LICENSE)）；把它们复制到别处时请把许可一并带上。
+
+---
+
+<p align="center">
+  Made by <a href="https://jtstudiotw.com"><strong>JTStudioTW</strong></a> ·
+  下游移植版：<a href="https://github.com/benntqoo/minimax-code-plugin"><strong>minimax-code-plugin</strong></a>（将本仓的 <code>skill-forge</code> / <code>memory-loop</code> / <code>project-guardrails</code> 与评审 subagent 移植至 MiniMax Code）
+</p>

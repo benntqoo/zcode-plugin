@@ -1,21 +1,50 @@
-# zcode-plugin
+<p align="center">
+  <img src="docs/images/banner.png" alt="zcode-plugin — Open plugin marketplace &amp; skill library for ZCode" width="100%" />
+</p>
 
-**An open plugin marketplace and skill library for ZCode** — closing three mechanism gaps (memory loop, project guardrails, experience distillation) and bringing in upstream design capability and engineering-discipline skills.
+<h1 align="center">zcode-plugin</h1>
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![Platform](https://img.shields.io/badge/platform-ZCode-blue)
-![Marketplace](https://img.shields.io/badge/marketplace-local%20directory-8A2BE2)
-![Node](https://img.shields.io/badge/hooks-node%20process-green)
+<p align="center">
+  <strong>An open plugin marketplace and skill library for ZCode</strong> — closing three mechanism gaps (memory loop, project guardrails, experience distillation) and bringing in upstream design capability and engineering-discipline skills.
+</p>
 
-English | [简体中文](README.md)
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b.svg" alt="License: MIT" /></a>
+  <img src="https://img.shields.io/badge/platform-ZCode-2563eb" alt="Platform: ZCode" />
+  <img src="https://img.shields.io/badge/marketplace-local%20directory-7c3aed" alt="Marketplace: local directory" />
+  <img src="https://img.shields.io/badge/hooks-node%20process-d97706" alt="Hooks: node process" />
+</p>
+
+<p align="center">
+  <strong>English</strong> · <a href="README.md">简体中文</a>
+</p>
 
 The repository root **is itself a ZCode local plugin marketplace**: add this directory as a marketplace source and install any plugin below.
 
 ---
 
-## What you get
+## Highlights
 
-### Plugins (installed via marketplace)
+- **Ready-to-use local marketplace**: the repo root is the marketplace source, bundling four plugins for memory loop, project guardrails, experience distillation, and design capability.
+- **Bypass the workspace hooks trust gate**: `project-guardrails` runs as a user-level plugin that reads project declarations on their behalf — zero-config ledger index injection at session start, optional tool rules.
+- **Auditable memory and distillation**: `memory-loop` replaces noisy auto-capture with explicit close-out fact candidates distilled into `MEMORY.md`; `skill-forge` turns multi-step lessons into project-level skills or commands.
+- **Upstream design & engineering discipline**: vendors `pbakaus/impeccable` (24 design verbs + 62 deterministic AI-slop rules) and `mattpocock/skills` (11 engineering-discipline skills), plus 4 copy-and-use subagent definitions.
+- **Self-checks and local-only telemetry**: ships an eight-surface healthcheck, unit tests, hook regression suite, and scheduled GitHub Actions; hooks write lightweight telemetry locally with nothing leaving the machine.
+
+---
+
+## Quick install
+
+1. ZCode → **Settings → Plugins** → **Create → Add marketplace** → pick this repository directory (clone it locally)
+2. Click **Install** on the plugins you want (enabled by default)
+3. **Send another message in your session, or start a new one** — hook configuration loads when a session starts or resumes; a running turn does not hot-reload. After an update, sending a message in the existing session reloads it too (verified 2026-11-30)
+4. **Only `skill-forge` has a mandatory step**: append the three iron rules to `~/.zcode/AGENTS.md` (copy-paste text in [`plugins/skill-forge/README.md`](plugins/skill-forge/README.md), install step 4). The other three plugins work out of the box — context injection, tool rules and design scanning all come from hooks, so **do not** copy them into `AGENTS.md` (a duplicated rule is a second source of truth; drift is worse than absence). The one optional extra is `memory-loop`: to make the agent write facts at close-out more reliably, add a line to the repo's `AGENTS.md` ("write fact candidates with `/memory-add` at close-out") — the hook already puts up a reminder every session, so it works without it
+
+Requirements: ZCode desktop; hook processes need `node` resolvable on `PATH` — every hook script is an `.mjs` file (explicit ESM, no reliance on Node's module-syntax detection; before 2026-11-30 `skill-forge`'s two hooks were `.js` files written as ES modules and needed Node ≥ 22.7). Development and CI run on Node 22; older versions have not been verified. On Windows `impeccable`'s design hook tries `sh` first and falls back to `cmd.exe` — the hook process inherits the desktop app's `PATH`, not the Bash tool's Git Bash `PATH`, so on this machine `sh` is absent and the fallback (`cmd /c impeccable.cmd`) is what actually runs.
+
+---
+
+## Plugins
 
 | Plugin | Version | Kind | One-liner |
 |---|---|---|---|
@@ -24,7 +53,11 @@ The repository root **is itself a ZCode local plugin marketplace**: add this dir
 | [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.15 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
 | [`impeccable`](plugins/impeccable/README.md) | 4.12.5 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
 
-#### skill-forge — automatic experience distillation
+---
+
+## Plugin details
+
+### skill-forge — automatic experience distillation
 
 When a task took 5+ steps, bypassed a non-obvious pitfall, or settled a convention you will reuse, the agent writes it into a project-level skill (under `<repo>/.zcode/skills/` — versioned, reviewable). A multi-step procedure that should only run when you explicitly ask for it becomes a command instead (`.zcode/commands/`), which costs no skill-listing budget.
 
@@ -32,7 +65,7 @@ When a task took 5+ steps, bypassed a non-obvious pitfall, or settled a conventi
 - **Hooks**: `Stop` (distillation nudge) + `SessionStart` (re-inject rules after compact/clear)
 - **Usage**: hooks work out of the box; the three iron rules must be appended to `~/.zcode/AGENTS.md` to stay resident (primary channel — the hook only re-injects after compact/clear). Copy-paste text in its README, install step 4
 
-#### memory-loop — closing the memory loop
+### memory-loop — closing the memory loop
 
 Keeps the facts that no document records but every session re-learns with the repo: at close-out the agent writes facts into `<repo>/.agents/memory/inbox/` (one file per fact, duplicates collapse automatically), `/memory-loop` distills them into `MEMORY.md`, and every new session gets `MEMORY.md` injected. **No automatic capture** — the old "first 400 characters of the reply" candidate approach is retired (of 511 candidates across three repos, over 90% were truncated report openings; the first batch of 274 yielded 3 facts).
 
@@ -41,7 +74,7 @@ Keeps the facts that no document records but every session re-learns with the re
 - **Location**: `<repo>/.agents/memory/` by default; override with `memory.dir` in `.agents/guardrails.json` (repo-relative paths only)
 - **In git**: commit `MEMORY.md`; the `inbox/` may be committed in private repos (undistilled facts survive a device change, and concurrent writes from several devices never conflict) and **should be ignored in public repos**
 
-#### project-guardrails — per-project guardrails
+### project-guardrails — per-project guardrails
 
 Workspace-level hooks are trust-gated by default, making project-owned constraints hard. This **user-level** plugin reads project declarations on their behalf, bypassing the trust gate:
 
@@ -61,7 +94,7 @@ Workspace-level hooks are trust-gated by default, making project-owned constrain
 - **Commands**: `/guardrails init` (draft `context` from existing conventions) · `/guardrails check` (validate only) · `/guardrails <a description>` (turn it into a rule; writes after confirmation)
 - **Hooks**: `SessionStart` ×2 (rules + ledger index, independent failure domains) + `PreToolUse` (tool rules)
 
-#### impeccable — design capability (vendored adaptation)
+### impeccable — design capability (vendored adaptation)
 
 The upstream's 24 design verbs (`polish` / `critique` / `audit` / `bolder`…), a 62-rule deterministic AI-slop detector (Rust engine, no LLM needed), and an automatic design hook. Upstream files are vendored untouched; the adaptation layer is a hook wrapper, a command router, and hook wiring.
 
@@ -110,14 +143,41 @@ cp subagents/{standards-reviewer,spec-reviewer,researcher,implementer}.md ~/.zco
 
 The `Skill` tool that `implementer` needs is not in the settings page's tool checklist — it can only be given through the file, which is why these ship as files. How to write one, how to verify and how to troubleshoot: [subagents/README.md](subagents/README.md) (Chinese).
 
-## Install
+---
 
-1. ZCode → **Settings → Plugins** → **Create → Add marketplace** → pick this repository directory (clone it locally)
-2. Click **Install** on the plugins you want (enabled by default)
-3. **Send another message in your session, or start a new one** — hook configuration loads when a session starts or resumes; a running turn does not hot-reload. After an update, sending a message in the existing session reloads it too (verified 2026-11-30)
-4. **Only `skill-forge` has a mandatory step**: append the three iron rules to `~/.zcode/AGENTS.md` (copy-paste text in [`plugins/skill-forge/README.md`](plugins/skill-forge/README.md), install step 4). The other three plugins work out of the box — context injection, tool rules and design scanning all come from hooks, so **do not** copy them into AGENTS.md (a duplicated rule is a second source of truth; drift is worse than absence). The one optional extra is memory-loop: to make the agent write facts at close-out more reliably, add a line to the repo's `AGENTS.md` ("write fact candidates with `/memory-add` at close-out") — the hook already puts up a reminder every session, so it works without it
+## Architecture & directory
 
-Requirements: ZCode desktop; hook processes need `node` resolvable on `PATH` — every hook script is an `.mjs` file (explicit ESM, no reliance on Node's module-syntax detection; before 2026-11-30 skill-forge's two hooks were `.js` files written as ES modules and needed Node ≥ 22.7). Development and CI run on Node 22; older versions have not been verified. On Windows `impeccable`'s design hook tries `sh` first and falls back to `cmd.exe` — the hook process inherits the desktop app's `PATH`, not the Bash tool's Git Bash `PATH`, so on this machine `sh` is absent and the fallback (`cmd /c impeccable.cmd`) is what actually runs.
+### Why these plugins
+
+ZCode's system-prompt pipeline is solid; what it lacks is **programmability and portability**. Every plugin here fills one mechanism gap:
+
+| ZCode native | Consequence | Filled by |
+|---|---|---|
+| Durable facts have no home (rules, progress and details each have a carrier; environment quirks and external-system behavior do not) | Re-learned in every session | `memory-loop` |
+| Project-owned constraints are hard to gate in (workspace hooks trust gate) | Constraints can't reach tool calls | `project-guardrails` |
+| Experience never distills; skill library unobserved | Same pitfalls re-hit; budget overflow kills auto-trigger | `skill-forge` |
+
+Full analysis — field-level contracts of all 7 hook events and a `runnable` / `diagnosticOnly` / `unsupported` compatibility matrix — lives in [`docs/analysis/zcode-capability-gaps.md`](docs/analysis/zcode-capability-gaps.md) (Chinese).
+
+### Repository layout
+
+```text
+zcode-plugin/
+├── marketplace.json        # Local plugin marketplace manifest
+├── plugins/                # Four plugin packages (skill-forge / memory-loop / project-guardrails / impeccable)
+├── skills/                 # Manual-install skills (doc-protocol + 11 upstream engineering-discipline skills)
+├── subagents/              # Four copy-and-use subagent definitions
+├── scripts/                # Healthcheck, plugin-update acceptance, and Markdown link checker
+├── tests/                  # Unit and regression tests
+├── docs/                   # Capability-gap analysis, upstream notes, and banner assets
+├── .agents/                # Shared cross-agent doc face (HANDOFF.md / history.md / archive/ / memory/)
+├── AGENTS.md               # Project rules
+└── CONTRIBUTING.md         # Contributing guide and release rules
+```
+
+**Agent doc-face convention (2026-11-28)**: project rules in the root `AGENTS.md`; handoff at `.agents/HANDOFF.md` (todo ledger + dated log segments); milestones at `.agents/history.md` (a single file — no `history/` directory); cold archive at `.agents/archive/`; memory at `.agents/memory/` (`memory-loop`: the distilled `MEMORY.md` is committed so memory syncs with the repo across machines; the candidate inbox `inbox/` may be committed in private repos and should be ignored in public ones) — `.agents/` is the cross-agent shared directory, and config (`guardrails.json`) lives there too. If an older repo keeps its handoff elsewhere, change only the handoff entry under `documents` in `doc-budget.json` (e.g. `{"id": "handoff", "path": "docs/HANDOFF.md"}` — thresholds you leave out are filled in from the defaults); the `path` of the `ledger` / `addenda` / `segmentHeader` sections follows the handoff document by default (since 2026-11-30), so don't "fill them in" with strings — an explicit path is a second copy that stays behind when only one place changes.
+
+---
 
 ## Self-check & tests
 
@@ -132,19 +192,7 @@ node scripts/check-md-links.mjs . # Markdown relative links (run after moving an
 
 Single-user plugins get no bug reports from the outside, so hooks ship **lightweight telemetry**: every emit/pass appends one line to `~/.zcode/hooks/plugin-telemetry.jsonl` (auto-rotated at 512KB / 2000 lines, local file only, nothing leaves the machine; `PLUGIN_TELEMETRY=off` disables). An entry script's top-level fallback pass is logged as `fail_open` with an error summary — the hook hit an unexpected error and that run's output was lost; it leaves no trace in the ZCode log, and the healthcheck's telemetry surface lists it separately. GitHub Actions runs the same set on every push / PR and weekly (unit tests + hook regression suite + CI-mode healthcheck — see [`.github/workflows/health.yml`](.github/workflows/health.yml), Chinese) alongside a local scheduled check.
 
-**Agent doc-face convention (2026-11-28)**: project rules in the root `AGENTS.md`; handoff at `.agents/HANDOFF.md` (todo ledger + dated log segments); milestones at `.agents/history.md` (a single file — no `history/` directory); cold archive at `.agents/archive/`; memory at `.agents/memory/` (memory-loop: the distilled `MEMORY.md` is committed so memory syncs with the repo across machines; the candidate inbox `inbox/` may be committed in private repos and should be ignored in public ones) — `.agents/` is the cross-agent shared directory, and config (guardrails.json) lives there too. If an older repo keeps its handoff elsewhere, change only the handoff entry under `documents` in `doc-budget.json` (e.g. `{"id": "handoff", "path": "docs/HANDOFF.md"}` — thresholds you leave out are filled in from the defaults); the `path` of the `ledger` / `addenda` / `segmentHeader` sections follows the handoff document by default (since 2026-11-30), so don't "fill them in" with strings — an explicit path is a second copy that stays behind when only one place changes.
-
-## Why these plugins
-
-ZCode's system-prompt pipeline is solid; what it lacks is **programmability and portability**. Every plugin here fills one mechanism gap:
-
-| ZCode native | Consequence | Filled by |
-|---|---|---|
-| Durable facts have no home (rules, progress and details each have a carrier; environment quirks and external-system behavior do not) | Re-learned in every session | `memory-loop` |
-| Project-owned constraints are hard to gate in (workspace hooks trust gate) | Constraints can't reach tool calls | `project-guardrails` |
-| Experience never distills; skill library unobserved | Same pitfalls re-hit; budget overflow kills auto-trigger | `skill-forge` |
-
-Full analysis — field-level contracts of all 7 hook events and a `runnable` / `diagnosticOnly` / `unsupported` compatibility matrix — lives in [`docs/analysis/zcode-capability-gaps.md`](docs/analysis/zcode-capability-gaps.md) (Chinese).
+---
 
 ## Documentation
 
@@ -162,9 +210,16 @@ Full analysis — field-level contracts of all 7 hook events and a `runnable` / 
 
 Deep-dive documents are mostly written in Chinese; the structure and code comments should get you through.
 
+---
+
 ## Contributing
 
-PRs welcome. The full walkthrough for adding plugins/skills, the hook output protocol, and a field-tested gotcha list live in [CONTRIBUTING.md](CONTRIBUTING.md). Two hard rules: plugin `name` must match `^[a-z0-9][a-z0-9._-]{0,127}$`; on release, **bump the version in four places together** — the plugin's `plugin.json`, the root `marketplace.json`, and the plugin tables in this file and `README.md` (the update check depends on it; missing one leaves something out of sync).
+PRs welcome. The full walkthrough for adding plugins/skills, the hook output protocol, and a field-tested gotcha list live in [CONTRIBUTING.md](CONTRIBUTING.md). Two hard rules:
+
+1. Plugin `name` must match `^[a-z0-9][a-z0-9._-]{0,127}$`;
+2. On release, **bump the version in four places together** — the plugin's `plugin.json`, the root `marketplace.json`, and the plugin tables in this file and `README.md` (the update check depends on it; missing one leaves something out of sync).
+
+---
 
 ## License
 
@@ -173,3 +228,10 @@ PRs welcome. The full walkthrough for adding plugins/skills, the hook output pro
 The `impeccable` plugin is vendored from [pbakaus/impeccable](https://github.com/pbakaus/impeccable) (**Apache-2.0**, copyright Paul Bakaus and contributors — see [plugins/impeccable/LICENSE](plugins/impeccable/LICENSE) and [NOTICE.md](plugins/impeccable/NOTICE.md)). The adaptation layer on top is MIT, same as this repository.
 
 The 11 skills under `skills/` from [mattpocock/skills](https://github.com/mattpocock/skills) are vendored from upstream (**MIT**, copyright Matt Pocock — see [docs/upstream/mattpocock-skills/LICENSE](docs/upstream/mattpocock-skills/LICENSE)); carry the license along when copying them elsewhere.
+
+---
+
+<p align="center">
+  Made by <a href="https://jtstudiotw.com"><strong>JTStudioTW</strong></a> ·
+  Downstream port: <a href="https://github.com/benntqoo/minimax-code-plugin"><strong>minimax-code-plugin</strong></a> (ports <code>skill-forge</code>, <code>memory-loop</code>, <code>project-guardrails</code>, and review subagents to MiniMax Code)
+</p>
