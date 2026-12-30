@@ -1,11 +1,11 @@
 ---
 name: regression-proof
-description: 修了 bug、改了行为或补了回归测试后，证明测试确实测到了改动而不是空对空假绿时用：留修前基线、用例分三类、对旧代码跑新测试、变异检验、按体检与 CI 的环境复跑。
-when_to_use: 改 project-guardrails 钩子或 doc-protocol 体量闸这类两份实现要一致的东西；修 wrapper 对上游引擎行为的假设；任何「修 bug + 加回归测试」的收尾。
+description: 修了 bug、改了行为或补了回归测试后，证明测试确实测到了改动而不是空对空假绿时用：留修前基线、用例分三类、对旧代码跑新测试、变异检验、按体检与 CI 的环境复跑；也用于验证插件给出的可粘贴 shell 指令（复制按钮）是否原样、零执行。
+when_to_use: 改 project-guardrails 钩子或 doc-protocol 体量闸这类两份实现要一致的东西；修 wrapper 对上游引擎行为的假设；任何「修 bug + 加回归测试」的收尾；给「复制出的 shell 指令」配了安全跳脱测试的时候。
 license: MIT
 metadata:
   author: agent
-  version: 1.3.5
+  version: 1.4.0
 ---
 
 # 修 bug 之后，怎么证明测试测到了东西
@@ -118,6 +118,32 @@ cp tests/<新测试>.mjs "$T/tests/"                    # 测试里的相对 imp
   `resolve_cache_cwd`，并用引擎自带的审计日志（`IMPECCABLE_HOOK_LOG`，直接写出项目根与跳过原因）定准的；
   之前的十几轮黑盒实验，每一轮都只量到规则的一个切面。
 - **量出来的语义要在真实会话里用探针复核一次**再写进文档。安装态直调绿了不等于真实回路绿。
+
+## 3c. 测「复制出的 shell 指令」：测出货的那一份，按贴上的方式真跑
+
+2026-12-30 实证：memory-loop 检视器的「复制 CLI 指令」按钮。测试 9/9 全绿，漏了三处——Bash 半在本机整段空转、
+测的不是页面里出货的那份跳脱、PowerShell 分支能被弯引号跳出字串执行命令。
+
+- **测出货的那一份。** 页面里另有一份跳脱（内联脚本、模板字符串）时，只测 Node 端的 builder 等于没测按钮。
+  ⇒ 把生成的 HTML 的内联脚本抽出来，在替身 DOM 里跑（`vm.runInNewContext`；元素只要有 `value` / `textContent` /
+  `innerHTML` / `addEventListener`，`querySelectorAll` 从 `innerHTML` 解析出按钮并解码 HTML 实体），从预览区取指令原文。
+- **探针的调用方式要等于用户的用法。** 用户是贴进交互终端的，等价于喂给 bash 的 stdin：`spawnSync(bash, [], { input: cmd })`。
+  原生程序经 `bash -c "<指令>"` 传命令时，bash 读自己的 argv 会把指令里的 `\\` 折半——单引号内、heredoc 体内都算。
+  12-30 那轮把这种探针假象记成了缺陷（连写反斜杠「被改」，贴进终端其实原样）。探针脚本里的反斜杠用 `String.fromCharCode(92)` 拼。
+- **找不到工具要留痕。** `if (findBash()) { … }` 这种守卫，找不到时整段断言消失而套件仍报 `skipped 0`（本机 Git 在
+  `D:\Env\Git`，守卫只探 `C:/Program Files/Git`）。⇒ 多探几处（`EXEPATH`、`SHELL`、`git --exec-path`、`where bash`），
+  找不到就 `t.skip("…")`。鉴别法同第 3 节：把跳脱改回错误写法，套件必须红。
+- **两个 shell 各真跑一遍。** PowerShell 用 `-EncodedCommand`（UTF-16LE 的 base64）交指令，等价于贴进终端；`-Command`
+  要过两层引号。`cwd` 设在沙箱外的空目录，证明落点靠指令自己带的参数。
+- **载荷清单**（每条断言「写进去的 == 原文」且「没有多出文件」）：反引号、`$(…)`、`$VAR`、`${…}`、直单/双引号、`'\''`、
+  换行、`; & | > <`、前导 `--`、**弯引号 `‘ ’ ‛`**、尾部反斜杠、`\"`、以 `/` 开头、连写反斜杠、**`"x --cwd <别的路径>`**
+  （能否覆盖前一个旗标）、Unicode 与 emoji。零执行用标记文件证明（`touch PWN_x` / `New-Item PWN_x`），每案开跑前清掉
+  上一案的标记。
+- **分清环境边界与跳脱缺陷。** bash 调原生程序会把以 `/` 开头的参数转成 Windows 路径（`MSYS2_ARG_CONV_EXCL='*'`
+  可挡），参数里的反斜杠原样；PowerShell 把 U+2018/2019/201B 当单引号定界符，5.1 传参给原生命令时不跳脱内嵌的 `"`
+  （尾部反斜杠、`\"` 会走样）。两种都靠「载荷不走 argv」解决（stdin、here-doc、文件），不是再换一种引号。
+- **按不可信输入测。** 指令里的自由文本（事实、匹配串）来自仓库内容而不只是操作者本人时，加一条跨仓载荷：
+  匹配串里塞 `"x --cwd <另一个沙箱仓>`，断言那个仓的文件没动。
 
 ## 4. 把默认值改成「需要解析的哨兵」时
 
