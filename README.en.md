@@ -28,7 +28,7 @@ The repository root **is itself a ZCode local plugin marketplace**: add this dir
 - **Ready-to-use local marketplace**: the repo root is the marketplace source, bundling four plugins for memory loop, project guardrails, experience distillation, and design capability.
 - **Bypass the workspace hooks trust gate**: `project-guardrails` runs as a user-level plugin that reads project declarations on their behalf — zero-config ledger index injection at session start, optional tool rules.
 - **Auditable memory and distillation**: `memory-loop` replaces noisy auto-capture with explicit close-out fact candidates distilled into `MEMORY.md`; `skill-forge` turns multi-step lessons into project-level skills or commands.
-- **Upstream design & engineering discipline**: vendors `pbakaus/impeccable` (24 design verbs + 62 deterministic AI-slop rules) and `mattpocock/skills` (11 engineering-discipline skills), plus 4 copy-and-use subagent definitions.
+- **Upstream design & engineering discipline**: vendors `pbakaus/impeccable` (24 design verbs + 62 deterministic AI-slop rules) and skills from `mattpocock/skills` and `Cocoon-AI/architecture-diagram-generator` (see `docs/upstream/`), plus 4 copy-and-use subagent definitions.
 - **Self-checks and local-only telemetry**: ships an eight-surface healthcheck, unit tests, hook regression suite, and scheduled GitHub Actions; hooks write lightweight telemetry locally with nothing leaving the machine.
 
 ---

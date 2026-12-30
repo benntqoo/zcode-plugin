@@ -28,7 +28,7 @@
 - **开箱即用的本地插件市场**：仓库根即市场源，四款插件分别补齐记忆闭环、项目护栏、经验沉淀与设计能力。
 - **绕开工作区 hooks 信任闸**：`project-guardrails` 以用户级插件代读项目声明，零配置自动注入待办账本索引，按需启用工具规则。
 - **可审计的记忆与经验沉淀**：`memory-loop` 摒弃低信噪比自动抓取，改为收尾写事实候选 + 按需蒸馏进 `MEMORY.md`；`skill-forge` 将多步任务经验沉淀成项目级 skill 或命令。
-- **内置上游设计能力与工程纪律**：vendor `pbakaus/impeccable`（24 个设计动词 + 62 条确定性检测规则）与 `mattpocock/skills`（11 条工程纪律 skill），并附 4 个可直接复制使用的子智能体。
+- **内置上游设计能力与工程纪律**：vendor `pbakaus/impeccable`（24 个设计动词 + 62 条确定性检测规则）与 `mattpocock/skills`、`Cocoon-AI/architecture-diagram-generator` 两上游技能（见 `docs/upstream/`），并附 4 个可直接复制使用的子智能体。
 - **双传感器自检与轻量遥测**：提供 8 面体检脚本、单元测试、钩子回归与 GitHub Actions 定时检查；钩子仅在本地记录轻量遥测，无任何外传上报。
 
 ---

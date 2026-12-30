@@ -35,7 +35,7 @@ zcode-plugin/                          ← 市场源根目录
 │       ├── hooks/                     hooks.json + 钩子脚本（+ 自带 lib/）
 │       ├── scripts/                   命令调用的脚本（纯函数可测，如 skill-forge 的清单用量估算）
 │       └── skills/<name>/SKILL.md     插件分发的技能（单层目录）
-├── skills/                            技能源（独立于插件，手动安装到用户级技能根；含 vendor 自 mattpocock/skills 的 11 条）
+├── skills/                            技能源（独立于插件，手动安装到用户级技能根；含 vendor 自 mattpocock/skills 与 Cocoon-AI/architecture-diagram-generator 两上游）
 │   └── <name>/
 │       ├── SKILL.md                   协议 / 方法正文
 │       ├── assets/                    可执行件（如体量闸脚本）
@@ -45,7 +45,7 @@ zcode-plugin/                          ← 市场源根目录
 ```
 
 > vendored 的上游内容多两样：上游的 `LICENSE`，以及逐文件哈希清单 —— `impeccable` 的在插件目录里；
-> mattpocock/skills 那 11 条 skill 的在 `docs/upstream/mattpocock-skills/`。
+> `skills/` 下两上游（`mattpocock/skills` 与 `Cocoon-AI/architecture-diagram-generator`）的在 `docs/upstream/<upstream>/`，由 `tests/vendored-skills.test.mjs` 守卫。
 
 > 钩子脚本一律用 **`.mjs`** 后缀。插件目录里没有 `package.json`，`.js` 能不能被当成 ESM
 > 取决于 Node 的模块自动探测 —— `.mjs` 是显式的，不依赖 Node 版本。（skill-forge 的两个钩子曾是建仓时写的

@@ -1,4 +1,4 @@
-// vendored 上游 skill 的「零改动」守卫（skills/ 下来自 mattpocock/skills 的 11 条）。
+// vendored 上游 skill 的「零改动」守卫（skills/ 下来自 mattpocock/skills 与 Cocoon-AI/architecture-diagram-generator 两上游）。
 //
 // 根 AGENTS.md：skills/ 里的上游 skill 零改动，更新走机械 diff。这条规则此前没有任何机械守卫。
 // 这里对三件事：

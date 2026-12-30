@@ -17,7 +17,7 @@
 | 🔴 待办 | 验证子 agent 路由在新会话生效：让它审一次最近提交，看是否并行派 `standards-reviewer` + `spec-reviewer` 而不是自己动手 | 48 | 不奏效就查：全局 AGENTS.md 是否注入、清单行的 description 是否已换成触发式 | 三层修复见第 48 段；第 50 段已将路由片段落至 `~/.zcode/AGENTS.md` |
 | 🔴 待办 | A4/S8：评估加 `.gitattributes`（`* text=auto eol=lf`）或体检 B/F 面按 LF 归一化比对，消除 Windows CRLF 伪红 | 50 | 另立任务评估并由 owner 拍板取舍 | 同消 `subagents.test.mjs:43` 恒红 |
 | 🔴 待办 | A5：评估体检 F/D 面对「自研技能仓内有源、本机未装」报可见失败或 warning（而非静默跳过），并查 `doc-protocol` 缺失根因 | 50 | 另立小任务评估；重开触发线 = 任一自研技能安装态消失 | 第 50 段已重装恢复 |
-| 🟡 待拍板 | S4：`jtstudio-code-review` description 后 4 个短语触发词落在 250 字元清单窗口外，决定是否前移 | 50 | 核心词均在窗口内、自动触发正常；不动也可 | 见审查报告 `ZCODE_REVIEW_261230_plugin_update.md` S4 |
+| 🟡 挂起 | S4：`jtstudio-code-review` description 后 4 个短语触发词落在 250 字元清单窗口外，决定是否前移 | 50 | 触发=拥有者拍板（核心词均在窗口内、自动触发正常；不动也可） | 见审查报告 `ZCODE_REVIEW_261230_plugin_update.md` S4 |
 
 ---
 
@@ -1753,7 +1753,7 @@ findings 17→10→3→0；探针用假 session_id，`.mimosa` 无 diag 残留�
 
 ---
 
-## 2026-12-30(第50段)jtstudio-code-review 入仓＋双仓文档对齐＋S6 安装态修复与收尾
+## 2026-12-30(第50段)jtstudio-code-review 入仓＋双仓文档对齐＋S6 安装态修复与收尾 — 双仓已对齐并推送，S6 路由/vendor/账本收尾就绪
 
 **做了什么**：
 
@@ -1761,7 +1761,7 @@ findings 17→10→3→0；探针用假 session_id，`.mimosa` 无 diag 残留�
   自研 `jtstudio-code-review` v1.1.0（`SKILL.md` 8,513 B + `references/report-template.md` 1,199 B）入 `skills/` 并同步至 `~/.agents/skills/jtstudio-code-review/`；9 份语言清单经查无版权／授权证据判不入公开仓（本机保留）；双仓 README、`skills/README.md`、`subagents/README.md`、`minimax` `NOTICE.md` 与安装路径对齐；11 条 vendor skill 与机制插件版本零改动。
 - **审查建议 S1/S2/S7 补齐与授权推送**（`9b2c2d8`、`6fdef66`；`minimax-code-plugin` `e2cf988`）：
   修 `minimax` `install.ps1` 插件计数与 `mcode-plugin-dev` 路径（S1）、去 `skills/README.md` 本机绝对路径（S2）、同步 `mattpocock-skills/README.md` 与 `subagents/AGENTS.md` 路由指向（S7）、留存初审与复审报告；用户 16:35 授权后推送双仓（`zcode-plugin` `origin/main` = `6fdef66`，`health` 工作流 run `52713140451` success；`minimax-code-plugin` `origin/master` = `e2cf988`）。
-- **S6 安装态修复与收尾包**（`c7c2f1e` + 本段提交，未 push）：
+- **S6 安装态修复与收尾包**（`c7c2f1e`、`95509dd` 及本轮清理提交）：
   重装 `doc-protocol` 至 `~/.agents/skills/doc-protocol`（4 档 raw/LF SHA-256 全同）、安装 4 份子智能体至 `~/.zcode/agents/`（排除 README/AGENTS）；A1 将 `subagents/AGENTS.md` 路由段落至用户级 `~/.zcode/AGENTS.md`；A2 将 `architecture-diagram`（上游 `Cocoon-AI/architecture-diagram-generator@d02a6f2`，MIT，v1.1，3 档 git blob 与上游 40 位全同）零改动 vendor 入 `skills/architecture-diagram/` 与 `docs/upstream/architecture-diagram-generator/`，同步 `skills/README.md`、根双语 README（技能数 13→14）与 `tests/vendored-skills.test.mjs` 守卫；留存 S6 审查报告 `docs/review/ZCODE_REVIEW_261230_s6_repair.md`。
 
 **验证证据**：`node --test tests/*.test.mjs` 原先跳过的 7 条跨侧 Python 测试全转跑通过 + 新增 `architecture-diagram` 零改动守卫；`healthcheck` D 面体量闸恢复 exit 0，F 面 `doc-protocol`、4 份子智能体与 `architecture-diagram` 全绿；`check-md-links` 全可达。
