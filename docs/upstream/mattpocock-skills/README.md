@@ -81,7 +81,7 @@ cp -r skills/tdd <仓库>/.agents/skills/tdd
 
 | 这 11 条 | 已有的 | 关系 |
 |---|---|---|
-| `code-review` | 用户级 `code-quality-review` | 不重复：那个按正确性、安全、并发等分级找问题，这个查规范符合度与需求符合度。触发说法有重叠，要指定时点名 |
+| `code-review` | 自研 `jtstudio-code-review` | **二选一**（触发重叠）：`jtstudio-code-review` 承担主审裁决与证据核验，`code-review` 走 Standards / Spec 两轴评审；JTStudio 流程已改用 `jtstudio-code-review`，不安装上游 `code-review` 与 `pr` |
 | `writing-for-agents` | skill-forge 的 `/skill-forge`、官方 `skill-creator` | 那两个管「何时沉淀」和基础写法，这个是完整的写作参考 |
 | `tdd`、`diagnosing-bugs` | 项目技能 `regression-proof` | 互补：那个证明「测试测到了改动」，这两个讲循环怎么走 |
 

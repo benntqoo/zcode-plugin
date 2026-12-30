@@ -7,7 +7,7 @@
 派子 agent 必须点名 `subagent_type`：宿主不按任务分配，`subagent_type` 缺省一律落 `general-purpose`。
 下面按场景路由；四个自定义类型装在本机 `~/.zcode/agents/`（分发源与写法见 zcode-plugin 仓库 `subagents/README.md`）：
 
-- **代码评审**（`code-review` skill，或任何「审这段 diff / 这次改动」的请求）：同一条消息并行派
+- **代码评审**（`code-review` skill，或任何「审这段 diff / 这次改动」的请求；JTStudio 流程改用 `jtstudio-code-review` 作主审裁决，两轴子 agent 作并行辅助）：同一条消息并行派
   `standards-reviewer` + `spec-reviewer`，两轴互不可见。派发消息带：diff 命令（`git diff <定点>...HEAD`）、
   提交清单；standards 轴另列规范来源文件（AGENTS.md、CONTRIBUTING 等），spec 轴另给需求原文或文件路径。
 - **调研查证**（`research` skill，或「查 X 的官方说法 / 帮我调研 X」）：后台派 `researcher`，
