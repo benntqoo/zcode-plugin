@@ -114,17 +114,19 @@ npx impeccable detect src/
 >
 > Design-system selection for app-style UI (SaaS backends, mobile) is out of scope for this plugin — **explicitly call** an external selection skill (e.g. `ui-ux-pro-max`) when needed; such a skill does not need auto-triggering, so a manual entry is enough.
 
-### Skill (manual install)
+### Skills (manual install — 13 total: 2 first-party + 11 upstream)
 
 | Skill | What it does |
 |---|---|
 | [`doc-protocol`](skills/doc-protocol/SKILL.md) | Document responsibility routing and progress-truth protocol: one authoritative carrier per fact class, a single todo ledger, hot/warm/cold layering with size budgets, session open/close checklists. Self-contained (general principles + landing layer + a worked example + a budget-gate script) |
+| [`jtstudio-code-review`](skills/jtstudio-code-review/SKILL.md) | Independent cross-review lead skill: verifies diffs, implementer claims, test reruns, and measured artifacts to produce an evidence-based review report (blocking / should-fix / suggestion / observation) and merge verdict (review-only, never edits or commits) |
 
 ```bash
-cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # or symlink
+cp -r skills/doc-protocol ~/.agents/skills/doc-protocol                 # or symlink
+cp -r skills/jtstudio-code-review ~/.agents/skills/jtstudio-code-review
 ```
 
-There is also a set of **11 engineering-discipline skills** from upstream [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, vendored untouched): `grilling` (interrogate a plan), `tdd`, `diagnosing-bugs` (a red-capable feedback loop before any hypothesis), `codebase-design` (deep-module vocabulary), `domain-modeling` (`GLOSSARY.md` and ADRs), `code-review` (Standards and Spec as two separate axes), `research` (primary sources only), `prototype` (a throwaway prototype), `pr` (the shape of a PR body), `wizard` (a bash wizard for human-only steps), `writing-for-agents` (documents written for agents). They are standard skill directories and not tied to ZCode. Install the same way, picking what you need: `cp -r skills/tdd ~/.agents/skills/tdd`. Per-skill notes, risks and trade-offs: [docs/upstream/mattpocock-skills/README.md](docs/upstream/mattpocock-skills/README.md) (Chinese).
+There is also a set of **11 engineering-discipline skills** from upstream [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, vendored untouched): `grilling` (interrogate a plan), `tdd`, `diagnosing-bugs` (a red-capable feedback loop before any hypothesis), `codebase-design` (deep-module vocabulary), `domain-modeling` (`GLOSSARY.md` and ADRs), `code-review` (Standards and Spec as two separate axes), `research` (primary sources only), `prototype` (a throwaway prototype), `pr` (the shape of a PR body), `wizard` (a bash wizard for human-only steps), `writing-for-agents` (documents written for agents). They are standard skill directories and not tied to ZCode. Install the same way, picking what you need: `cp -r skills/tdd ~/.agents/skills/tdd` (`code-review` and `pr` are mutually exclusive with `jtstudio-code-review`; the JTStudio workflow omits those two). Per-skill notes, risks and trade-offs: [docs/upstream/mattpocock-skills/README.md](docs/upstream/mattpocock-skills/README.md) and [skills/README.md](skills/README.md) (Chinese).
 
 ### Subagents (manual install)
 
@@ -165,7 +167,7 @@ Full analysis — field-level contracts of all 7 hook events and a `runnable` / 
 zcode-plugin/
 ├── marketplace.json        # Local plugin marketplace manifest
 ├── plugins/                # Four plugin packages (skill-forge / memory-loop / project-guardrails / impeccable)
-├── skills/                 # Manual-install skills (doc-protocol + 11 upstream engineering-discipline skills)
+├── skills/                 # Manual-install skills (13 total: 2 first-party doc-protocol / jtstudio-code-review + 11 upstream engineering-discipline skills)
 ├── subagents/              # Four copy-and-use subagent definitions
 ├── scripts/                # Healthcheck, plugin-update acceptance, and Markdown link checker
 ├── tests/                  # Unit and regression tests

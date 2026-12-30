@@ -77,9 +77,10 @@ cp subagents/<名字>.md <仓库>/.zcode/agents/          # 项目级：只在�
 
 ## 和已装的 skill 怎么配合
 
+- **`jtstudio-code-review`（主审裁决）与两轴评审子智能体（辅助）**：`standards-reviewer` 与 `spec-reviewer` 定位为**双轴辅助**（分别聚焦规范/坏味道轴与需求规格轴的平行排查），而 `jtstudio-code-review`（见 [`skills/jtstudio-code-review/SKILL.md`](../skills/jtstudio-code-review/SKILL.md)）是**主审裁决**——证据标准（测试重跑、产物量测、声明核对）、严重度分级（阻挡／应修／建议／观察）与最终并入结论一律以主审为准。
 - **`code-review`** 的第 4 步是「并行派两个子 agent，并把坏味道基线贴进提示词」。有了命名 agent，基线已经在它的定义里。
   skill 原文（上游，零改动）没写类型，派不派命名的由主 agent 当场决定；要指定就说「派 `standards-reviewer` 和
-  `spec-reviewer` 审 X」，基线重复贴一遍无害。
+  `spec-reviewer` 审 X」，基线重复贴一遍无害。（JTStudio 流程已改用 `jtstudio-code-review`，不装上游 `code-review`。）
 - **`research`** 的正文是「派一个后台 agent」，有了 `researcher` 就点名用它。
 - **`grilling`** 里「事实交给子 agent 去查」那一步：代码库里的事实用内置的 `Explore`，要查文档的用 `researcher`。
 

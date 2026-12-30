@@ -114,17 +114,19 @@ npx impeccable detect src/
 >
 > 应用型 UI（SaaS 后台 / 移动端）的 design-system 选型不在本插件范围内，需要时**显式调用**外部选型类技能（如 `ui-ux-pro-max`）；它没有必要自动触发，保留手动入口即可。
 
-### 技能（手动安装）
+### 技能（手动安装，共 13 条：自研 2 条 + 上游 11 条）
 
 | 技能 | 作用 |
 |---|---|
 | [`doc-protocol`](skills/doc-protocol/SKILL.md) | 文档职责路由与进度真值协议：每类事实只有一个权威载体、唯一待办账本、热/温/冷分层与体量预算、会话开场/收尾清单。自包含（通用原则 + 落地层 + stock-agent 实例 + 体量闸脚本） |
+| [`jtstudio-code-review`](skills/jtstudio-code-review/SKILL.md) | 独立交叉代码审查主审技能：以证据驱动核对 diff、实作者声明、测试重跑与产物量测，输出阻挡／应修／建议／观察与并入裁决（仅审查不改代码、不提交） |
 
 ```bash
-cp -r skills/doc-protocol ~/.agents/skills/doc-protocol   # 或 ln -s 软链
+cp -r skills/doc-protocol ~/.agents/skills/doc-protocol                 # 或 ln -s 软链
+cp -r skills/jtstudio-code-review ~/.agents/skills/jtstudio-code-review
 ```
 
-另有一组来自上游 [mattpocock/skills](https://github.com/mattpocock/skills) 的 **11 条工程纪律 skill**（MIT，原样搬入、零改动）：`grilling`（盘问方案）、`tdd`（测试驱动）、`diagnosing-bugs`（先建能变红的反馈回路再立假设）、`codebase-design`（深模块词汇）、`domain-modeling`（`GLOSSARY.md` 与 ADR）、`code-review`（Standards 与 Spec 两轴评审）、`research`（只认一手来源的调研）、`prototype`（一次性原型）、`pr`（PR 正文的形状）、`wizard`（人工步骤向导）、`writing-for-agents`（写给 agent 看的文档）。它们是标准 skill 目录，不绑定 ZCode。装法相同，挑要用的：`cp -r skills/tdd ~/.agents/skills/tdd`。逐条说明、风险与取舍见 [docs/upstream/mattpocock-skills/README.md](docs/upstream/mattpocock-skills/README.md)。
+另有一组来自上游 [mattpocock/skills](https://github.com/mattpocock/skills) 的 **11 条工程纪律 skill**（MIT，原样搬入、零改动）：`grilling`（盘问方案）、`tdd`（测试驱动）、`diagnosing-bugs`（先建能变红的反馈回路再立假设）、`codebase-design`（深模块词汇）、`domain-modeling`（`GLOSSARY.md` 与 ADR）、`code-review`（Standards 与 Spec 两轴评审）、`research`（只认一手来源的调研）、`prototype`（一次性原型）、`pr`（PR 正文的形状）、`wizard`（人工步骤向导）、`writing-for-agents`（写给 agent 看的文档）。它们是标准 skill 目录，不绑定 ZCode。装法相同，挑要用的：`cp -r skills/tdd ~/.agents/skills/tdd`（其中 `code-review`、`pr` 与 `jtstudio-code-review` 二选一，JTStudio 流程不装那两条）。逐条说明、风险与取舍见 [docs/upstream/mattpocock-skills/README.md](docs/upstream/mattpocock-skills/README.md) 与 [skills/README.md](skills/README.md)。
 
 ### 子智能体（手动安装）
 
@@ -165,7 +167,7 @@ ZCode 的系统提示管线不弱，弱的是**可编程性与可移植性**。�
 zcode-plugin/
 ├── marketplace.json        # 本地插件市场清单
 ├── plugins/                # 四个插件包（skill-forge / memory-loop / project-guardrails / impeccable）
-├── skills/                 # 手动安装技能（doc-protocol + 11 条上游工程纪律 skill）
+├── skills/                 # 手动安装技能（共 13 条：自研 doc-protocol / jtstudio-code-review + 11 条上游工程纪律 skill）
 ├── subagents/              # 可复制即用的 4 个子智能体定义
 ├── scripts/                # 体检、插件更新验收与 Markdown 链接检查脚本
 ├── tests/                  # 单元与回归测试
