@@ -55,7 +55,13 @@ test("CLI add → pending → clear-inbox 全链；同文重复写不增条", ()
     main(["add", "--cwd", root, "--type", "fact", "--fact", "事实 B", "--file", "src\\a.py", "--file", "src/b.py"]);
     const recs = main(["pending", "--cwd", root]).records;
     assert.equal(recs.length, 2);
-    assert.deepEqual(recs[1].files, ["src/a.py", "src/b.py"]); // 反斜杠归一
+    // 两次 add 落在同一毫秒时 ts 相同，listInbox 稳定排序保留文件名序（07e7…「事实 B」在 8584…「坑 A」前），
+    // 按 fact 查找而非硬编码下标 recs[1]，并同时确认两条记录完整。
+    const recA = recs.find((r) => r.fact === "坑 A");
+    const recB = recs.find((r) => r.fact === "事实 B");
+    assert.ok(recA && recB);
+    assert.equal(recA.evidence, "abc1234");
+    assert.deepEqual(recB.files, ["src/a.py", "src/b.py"]); // 反斜杠归一
 
     assert.deepEqual(main(["clear-inbox", "--cwd", root]), { cleared: 2, pending: 0 });
     assert.equal(existsSync(join(resolveProject(root).memoryDir, "inbox")), false);
