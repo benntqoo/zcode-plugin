@@ -124,3 +124,20 @@ test("拍平分桶后没有断掉的相对链接（只能指向同一个 skill �
   }
   assert.deepEqual(broken, [], "相对链接指到了别的 skill 目录或并不存在的文件");
 });
+
+const ARCH_MANIFEST = join(ROOT, "docs", "upstream", "architecture-diagram-generator", "VENDORED.sha256");
+
+test("architecture-diagram 文件集合与内容对 VENDORED.sha256（零改动）", () => {
+  const rows = readFileSync(ARCH_MANIFEST, "utf8").split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#"))
+    .map((line) => {
+      const m = /^([0-9a-f]{64})  (.+)$/.exec(line);
+      assert.ok(m, `architecture-diagram VENDORED.sha256 格式非法：${line}`);
+      return { sha: m[1], rel: m[2] };
+    });
+  const listed = rows.map((r) => r.rel).sort();
+  const actual = walk(join(SKILLS_DIR, "architecture-diagram")).map((f) => posix(relative(ROOT, f)))
+    .concat(posix(relative(ROOT, join(dirname(ARCH_MANIFEST), "LICENSE")))).sort();
+  assert.deepEqual(actual, listed, "architecture-diagram 磁盘文件与清单不一致");
+  const broken = rows.filter((r) => sha256Lf(join(ROOT, r.rel)) !== r.sha).map((r) => r.rel);
+  assert.deepEqual(broken, [], "architecture-diagram 与上游不一致 —— vendored skill 零改动");
+});

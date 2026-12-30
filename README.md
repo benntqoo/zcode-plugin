@@ -114,7 +114,7 @@ npx impeccable detect src/
 >
 > 应用型 UI（SaaS 后台 / 移动端）的 design-system 选型不在本插件范围内，需要时**显式调用**外部选型类技能（如 `ui-ux-pro-max`）；它没有必要自动触发，保留手动入口即可。
 
-### 技能（手动安装，共 13 条：自研 2 条 + 上游 11 条）
+### 技能（手动安装，共 14 条：自研 2 条 + 上游 12 条）
 
 | 技能 | 作用 |
 |---|---|
@@ -126,7 +126,12 @@ cp -r skills/doc-protocol ~/.agents/skills/doc-protocol                 # 或 ln
 cp -r skills/jtstudio-code-review ~/.agents/skills/jtstudio-code-review
 ```
 
-另有一组来自上游 [mattpocock/skills](https://github.com/mattpocock/skills) 的 **11 条工程纪律 skill**（MIT，原样搬入、零改动）：`grilling`（盘问方案）、`tdd`（测试驱动）、`diagnosing-bugs`（先建能变红的反馈回路再立假设）、`codebase-design`（深模块词汇）、`domain-modeling`（`GLOSSARY.md` 与 ADR）、`code-review`（Standards 与 Spec 两轴评审）、`research`（只认一手来源的调研）、`prototype`（一次性原型）、`pr`（PR 正文的形状）、`wizard`（人工步骤向导）、`writing-for-agents`（写给 agent 看的文档）。它们是标准 skill 目录，不绑定 ZCode。装法相同，挑要用的：`cp -r skills/tdd ~/.agents/skills/tdd`（其中 `code-review`、`pr` 与 `jtstudio-code-review` 二选一，JTStudio 流程不装那两条）。逐条说明、风险与取舍见 [docs/upstream/mattpocock-skills/README.md](docs/upstream/mattpocock-skills/README.md) 与 [skills/README.md](skills/README.md)。
+另收录两组上游 vendor skill（均 MIT、原样搬入、零改动）：
+
+- **[mattpocock/skills](https://github.com/mattpocock/skills)（11 条工程纪律 skill）**：`grilling`（盘问方案）、`tdd`（测试驱动）、`diagnosing-bugs`（先建能变红的反馈回路再立假设）、`codebase-design`（深模块词汇）、`domain-modeling`（`GLOSSARY.md` 与 ADR）、`code-review`（Standards 与 Spec 两轴评审）、`research`（只认一手来源的调研）、`prototype`（一次性原型）、`pr`（PR 正文的形状）、`wizard`（人工步骤向导）、`writing-for-agents`（写给 agent 看的文档）。装法相同，挑要用的：`cp -r skills/tdd ~/.agents/skills/tdd`（其中 `code-review`、`pr` 与 `jtstudio-code-review` 二选一，JTStudio 流程不装那两条）。逐条说明、风险与取舍见 [docs/upstream/mattpocock-skills/README.md](docs/upstream/mattpocock-skills/README.md)。
+- **[Cocoon-AI/architecture-diagram-generator](https://github.com/Cocoon-AI/architecture-diagram-generator)（1 条）**：`architecture-diagram`（生成深色主题自包含 HTML+SVG 系统架构图，含模板）。来源、提交与哈希清单见 [docs/upstream/architecture-diagram-generator/README.md](docs/upstream/architecture-diagram-generator/README.md)。
+
+完整收录表与安装约定见 [skills/README.md](skills/README.md)。
 
 ### 子智能体（手动安装）
 
@@ -167,7 +172,7 @@ ZCode 的系统提示管线不弱，弱的是**可编程性与可移植性**。�
 zcode-plugin/
 ├── marketplace.json        # 本地插件市场清单
 ├── plugins/                # 四个插件包（skill-forge / memory-loop / project-guardrails / impeccable）
-├── skills/                 # 手动安装技能（共 13 条：自研 doc-protocol / jtstudio-code-review + 11 条上游工程纪律 skill）
+├── skills/                 # 手动安装技能（共 14 条：自研 2 条 + 上游 vendor 12 条）
 ├── subagents/              # 可复制即用的 4 个子智能体定义
 ├── scripts/                # 体检、插件更新验收与 Markdown 链接检查脚本
 ├── tests/                  # 单元与回归测试
@@ -227,7 +232,7 @@ node scripts/check-md-links.mjs . # Markdown 相对链接（挪动文档后必�
 
 `impeccable` 插件 vendor 自 [pbakaus/impeccable](https://github.com/pbakaus/impeccable)（**Apache-2.0**，版权属 Paul Bakaus 及贡献者，见 [plugins/impeccable/LICENSE](plugins/impeccable/LICENSE) 与 [NOTICE.md](plugins/impeccable/NOTICE.md)）。其上的适配层随本仓库以 MIT 分发。
 
-`skills/` 下来自 [mattpocock/skills](https://github.com/mattpocock/skills) 的 11 条技能 vendor 自上游（**MIT**，版权属 Matt Pocock，见 [docs/upstream/mattpocock-skills/LICENSE](docs/upstream/mattpocock-skills/LICENSE)）；把它们复制到别处时请把许可一并带上。
+`skills/` 下来自 [mattpocock/skills](https://github.com/mattpocock/skills) 的 11 条技能 vendor 自上游（**MIT**，版权属 Matt Pocock，见 [docs/upstream/mattpocock-skills/LICENSE](docs/upstream/mattpocock-skills/LICENSE)）；`architecture-diagram` vendor 自 [Cocoon-AI/architecture-diagram-generator](https://github.com/Cocoon-AI/architecture-diagram-generator)（**MIT**，版权属 Cocoon AI，见 [docs/upstream/architecture-diagram-generator/LICENSE](docs/upstream/architecture-diagram-generator/LICENSE)）；把它们复制到别处时请把许可一并带上。
 
 ---
 

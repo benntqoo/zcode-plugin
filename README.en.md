@@ -114,7 +114,7 @@ npx impeccable detect src/
 >
 > Design-system selection for app-style UI (SaaS backends, mobile) is out of scope for this plugin — **explicitly call** an external selection skill (e.g. `ui-ux-pro-max`) when needed; such a skill does not need auto-triggering, so a manual entry is enough.
 
-### Skills (manual install — 13 total: 2 first-party + 11 upstream)
+### Skills (manual install — 14 total: 2 first-party + 12 upstream)
 
 | Skill | What it does |
 |---|---|
@@ -126,7 +126,12 @@ cp -r skills/doc-protocol ~/.agents/skills/doc-protocol                 # or sym
 cp -r skills/jtstudio-code-review ~/.agents/skills/jtstudio-code-review
 ```
 
-There is also a set of **11 engineering-discipline skills** from upstream [mattpocock/skills](https://github.com/mattpocock/skills) (MIT, vendored untouched): `grilling` (interrogate a plan), `tdd`, `diagnosing-bugs` (a red-capable feedback loop before any hypothesis), `codebase-design` (deep-module vocabulary), `domain-modeling` (`GLOSSARY.md` and ADRs), `code-review` (Standards and Spec as two separate axes), `research` (primary sources only), `prototype` (a throwaway prototype), `pr` (the shape of a PR body), `wizard` (a bash wizard for human-only steps), `writing-for-agents` (documents written for agents). They are standard skill directories and not tied to ZCode. Install the same way, picking what you need: `cp -r skills/tdd ~/.agents/skills/tdd` (`code-review` and `pr` are mutually exclusive with `jtstudio-code-review`; the JTStudio workflow omits those two). Per-skill notes, risks and trade-offs: [docs/upstream/mattpocock-skills/README.md](docs/upstream/mattpocock-skills/README.md) and [skills/README.md](skills/README.md) (Chinese).
+Two sets of upstream skills are vendored untouched (both MIT):
+
+- **[mattpocock/skills](https://github.com/mattpocock/skills) (11 engineering-discipline skills)**: `grilling` (interrogate a plan), `tdd`, `diagnosing-bugs` (a red-capable feedback loop before any hypothesis), `codebase-design` (deep-module vocabulary), `domain-modeling` (`GLOSSARY.md` and ADRs), `code-review` (Standards and Spec as two separate axes), `research` (primary sources only), `prototype` (a throwaway prototype), `pr` (the shape of a PR body), `wizard` (a bash wizard for human-only steps), `writing-for-agents` (documents written for agents). Install the same way, picking what you need: `cp -r skills/tdd ~/.agents/skills/tdd` (`code-review` and `pr` are mutually exclusive with `jtstudio-code-review`; the JTStudio workflow omits those two). Notes and trade-offs: [docs/upstream/mattpocock-skills/README.md](docs/upstream/mattpocock-skills/README.md) (Chinese).
+- **[Cocoon-AI/architecture-diagram-generator](https://github.com/Cocoon-AI/architecture-diagram-generator) (1 skill)**: `architecture-diagram` (dark-themed self-contained HTML+SVG architecture diagrams with template). Provenance and hashes: [docs/upstream/architecture-diagram-generator/README.md](docs/upstream/architecture-diagram-generator/README.md) (Chinese).
+
+Full catalog and install conventions: [skills/README.md](skills/README.md) (Chinese).
 
 ### Subagents (manual install)
 
@@ -167,7 +172,7 @@ Full analysis — field-level contracts of all 7 hook events and a `runnable` / 
 zcode-plugin/
 ├── marketplace.json        # Local plugin marketplace manifest
 ├── plugins/                # Four plugin packages (skill-forge / memory-loop / project-guardrails / impeccable)
-├── skills/                 # Manual-install skills (13 total: 2 first-party doc-protocol / jtstudio-code-review + 11 upstream engineering-discipline skills)
+├── skills/                 # Manual-install skills (14 total: 2 first-party + 12 upstream vendored skills)
 ├── subagents/              # Four copy-and-use subagent definitions
 ├── scripts/                # Healthcheck, plugin-update acceptance, and Markdown link checker
 ├── tests/                  # Unit and regression tests
@@ -229,7 +234,7 @@ PRs welcome. The full walkthrough for adding plugins/skills, the hook output pro
 
 The `impeccable` plugin is vendored from [pbakaus/impeccable](https://github.com/pbakaus/impeccable) (**Apache-2.0**, copyright Paul Bakaus and contributors — see [plugins/impeccable/LICENSE](plugins/impeccable/LICENSE) and [NOTICE.md](plugins/impeccable/NOTICE.md)). The adaptation layer on top is MIT, same as this repository.
 
-The 11 skills under `skills/` from [mattpocock/skills](https://github.com/mattpocock/skills) are vendored from upstream (**MIT**, copyright Matt Pocock — see [docs/upstream/mattpocock-skills/LICENSE](docs/upstream/mattpocock-skills/LICENSE)); carry the license along when copying them elsewhere.
+The 11 skills under `skills/` from [mattpocock/skills](https://github.com/mattpocock/skills) are vendored from upstream (**MIT**, copyright Matt Pocock — see [docs/upstream/mattpocock-skills/LICENSE](docs/upstream/mattpocock-skills/LICENSE)); `architecture-diagram` is vendored from [Cocoon-AI/architecture-diagram-generator](https://github.com/Cocoon-AI/architecture-diagram-generator) (**MIT**, copyright Cocoon AI — see [docs/upstream/architecture-diagram-generator/LICENSE](docs/upstream/architecture-diagram-generator/LICENSE)); carry the license along when copying them elsewhere.
 
 ---
 

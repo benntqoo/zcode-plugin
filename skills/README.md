@@ -56,7 +56,7 @@ skills/<name>/
   文件 sha256，且**本地做的改进先回流技能 `assets/` 再向下覆盖**（严格副本口径，见 `doc-protocol` 9.1 第 3 条）。
 - 详细规范见官方 `skill-creator` 技能与根 `README.md`
 
-## 当前收录
+## 当前收录（共 14 条：自研 2 条 + 上游 vendor 12 条）
 
 ### 自研技能（2 条）
 
@@ -75,6 +75,11 @@ skills/<name>/
 
 - **与自研技能二选一**：`code-review`、`pr` 与 `jtstudio-code-review` 存在触发重叠，**二选一**；JTStudio 审查流程**不安装** `code-review` 与 `pr`，避免双触发。
 - **已知本机安装态偏差（`tdd`）**：共用安装态 `~/.agents/skills/tdd/SKILL.md` 有本机 patch（将末尾对 `code-review` skill 的引用改指 `jtstudio-code-review`）；仓内 vendor `skills/tdd/` 保持**零改动**不动，此差异为已知本机偏差。
+
+### 来自上游 Cocoon-AI/architecture-diagram-generator 的 1 条（vendor，零改动）
+
+`architecture-diagram`（v1.1，MIT）：生成深色主题的自包含 HTML+SVG 系统架构图（含 `resources/template.html`）。来源、提交号、blob 哈希与 MIT 许可全文见
+[docs/upstream/architecture-diagram-generator/README.md](../docs/upstream/architecture-diagram-generator/README.md)。
 
 > ⚠️ 这 11 个名字很通用（`tdd`、`pr`、`research`……）。装到用户级之后会遮蔽项目里的同名 skill，拿不准就装到项目级。
 

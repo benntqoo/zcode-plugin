@@ -1,0 +1,12 @@
+# Vendored from https://github.com/Cocoon-AI/architecture-diagram-generator (MIT License, see LICENSE next to this file)
+# commit: d02a6f2df62ac1557496773830d0e90197c952bc
+# scope: architecture-diagram skill (SKILL.md + resources/template.html) + LICENSE
+# upstream blobs:
+#   LICENSE -> a48e990ef73cb9aff2d684f2ca643c343906b7f0
+#   architecture-diagram/SKILL.md -> 1d19a61ef259ae87944baa4147fcfa70b5ce982a
+#   architecture-diagram/resources/template.html -> 9b6a2d923a5ebed423f1ebb3fb22b3318270d9a0
+# hashes: sha256 of the content with CRLF normalized to LF; verified against upstream git blob ids at vendor time
+# guarded by tests/vendored-skills.test.mjs - regenerate this file when re-vendoring
+b9c8cd280ba143d733a73491e5bfa418f4b98a74d7700b81344a0981613126a1  docs/upstream/architecture-diagram-generator/LICENSE
+a8dc11b2a648d906cf883d65dbf4cbe16608f08b4641c19ee46c3428ec28ed1c  skills/architecture-diagram/SKILL.md
+0b1631dd9e293f0a677572c28871c96a7c961fd073b68c990976529c27ce8359  skills/architecture-diagram/resources/template.html
