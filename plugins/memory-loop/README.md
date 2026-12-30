@@ -1,7 +1,9 @@
 # memory-loop
 
-让「值得长期保留的事实」跟着仓库走：agent 在收尾时把事实写进候选收件箱，按需蒸馏成 `MEMORY.md`，
+让「值得长期保留的事实」跟着仓库走：agent 在收尾时把事实写进候选收件箱，按需蒸馏成 `MEMORY.md`（大项目可下沉专题到 `topics/`），
 新会话开场自动注入。`MEMORY.md` 随 git 走，换设备 clone 即得。
+
+**定位**：跨 Agent / 跨 IDE / 迁移环境的**可便携记忆真值层**（纯文本、零数据库、随 git），与各 IDE 自带的本机私有记忆**分层互补**而非互斥。
 
 ## 它补的是哪个缺口
 
@@ -24,9 +26,14 @@
 
 ```
 <repo>/.agents/memory/
-├── MEMORY.md          蒸馏后的长期记忆 —— SessionStart 注入这个
-└── inbox/             事实候选，一条一个文件（文件名 = 内容指纹，同文自动去重）
-    └── <指纹>.json    {id, ts, type, fact, evidence?, files?}
+├── MEMORY.md          常驻索引与核心记忆（≤4000 字符）—— SessionStart 注入这个
+├── topics/            大项目专题全文（按需用 search 检索，随 git，不占启动预算）
+│   └── <slug>.md
+├── archive/           软删归档（删除 = supersede/archive，随 git 留审计）
+│   └── <YYYY-MM>.md
+├── inbox/             事实候选，一条一个文件（文件名 = 内容指纹，同文自动去重）
+│   └── <指纹>.json    {id, ts, type, fact, evidence?, files?, confidence?, supersedes?}
+└── .viewer.html       单档 HTML 检视器（衍生文件，建议 gitignore，随时可重建）
 ```
 
 **入不入库**：
@@ -55,19 +62,27 @@
 
 | 命令 | 作用 |
 |---|---|
-| `/memory-add <事实>` | 把一条事实写进收件箱（类型、来源、什么该写什么不该写见命令说明） |
-| `/memory-loop` | 读候选 → 逐条判断 → 蒸馏进 `MEMORY.md` → 清空收件箱 |
-| `/memory-loop status` | 只看待蒸馏条数 / 现有记忆规模，不改文件 |
+| `/memory-add <事实>` | 把一条事实写进收件箱（支持 `--evidence` / `--file` / `--confidence` / `--supersedes`） |
+| `/memory-loop [--dry-run]` | 读候选 → 逐条判断（含 `supersedes` 取代）→ `--dry-run` 预演 diff 确认 → 原子写入 `MEMORY.md` → 清空收件箱 |
+| `/memory-loop status` | 看待蒸馏条数、截断状态（`truncated`/`usageRatio`）、专题与归档数 |
+| `/memory-loop audit` | 确定性审计：断径（过滤示例路径）、体量超 80%/100%、积压预警、超 180 天未复核 |
+| `/memory-loop search <词>` | 零依赖跨层全文检索（支持 `--topic` / `--path` / `--include-archive` / `--json`） |
+| `/memory-loop view` | 生成零 CDN 单档 HTML 检视器（`.agents/memory/.viewer.html`，含仪表板、高亮搜索、筛选与一键复制 CLI 指令） |
 
 手动脚本入口（`<plugin>` = 本插件安装目录）：
 
 ```bash
-node <plugin>/hooks/lib/project.mjs status                                   # {root, memoryDir, pending, memory}
-node <plugin>/hooks/lib/project.mjs add --type pitfall --evidence "abc1234" <<'FACT'
+node <plugin>/hooks/lib/project.mjs status                                   # {root, memoryDir, pending, memory, truncated, usageRatio, ...}
+node <plugin>/hooks/lib/project.mjs add --type pitfall --evidence "abc1234" --supersedes "旧说法" --confidence high <<'FACT'
 ClickHouse 的 rand() 没有种子，每次抽样都不同；要可复现就用带固定键的 cityHash64。
 FACT
-node <plugin>/hooks/lib/project.mjs pending                                 # 每行一条待蒸馏候选
-node <plugin>/hooks/lib/project.mjs clear-inbox                             # 蒸馏完成后清空
+node <plugin>/hooks/lib/project.mjs pending                                  # 每行一条待蒸馏候选
+node <plugin>/hooks/lib/project.mjs write-memory < MEMORY.md                 # 原子写入 MEMORY.md（备份 → tmp → rename → 校验）
+node <plugin>/hooks/lib/project.mjs clear-inbox                              # 蒸馏完成后清空
+node <plugin>/hooks/lib/project.mjs audit                                    # 断径 / 超限 / 积压 / 长寿未复核
+node <plugin>/hooks/lib/project.mjs search "关键词" --include-archive        # 零依赖检索（可加 --topic / --path / --json）
+node <plugin>/hooks/lib/project.mjs archive --match "旧条目" --reason "已迁移" # 软删归档到 archive/YYYY-MM.md（永不自动 commit）
+node <plugin>/hooks/lib/project.mjs view                                     # 生成单档 HTML 检视器（默认 .agents/memory/.viewer.html）
 ```
 
 类型：`convention`（口径 / 约定）· `pitfall`（坑，含根因）· `fact`（外部系统与环境事实）·
@@ -77,9 +92,10 @@ node <plugin>/hooks/lib/project.mjs clear-inbox                             # �
 
 只有一条：`SessionStart`（`startup|resume|clear|compact`）注入
 
-1. `MEMORY.md`（上限 4000 字符，超了截在行边界并注明）；
-2. 收件箱有待蒸馏候选时的一句提示；
-3. 一句「收尾时用 `/memory-add` 写事实」的提醒 —— 每次会话都发。没有它，agent 不知道有这条通道。
+1. `MEMORY.md`（上限 4000 字符；超限时按 `[pin]` / 专题索引 > 当前 `git status` 路径亲和 > 类型 > 时效 相关性排序裁剪，解析失败自动回退按行截断，并在尾部附被裁条目索引提示）；
+2. 若存在 `topics/*.md`，附一行按需检索提示；
+3. 收件箱有待蒸馏候选时发提示；达到门槛（默认 ≥ 5 条或最旧 ≥ 14 天）时升级为结构化预警（摘要 ≤ 800 字符，引导 `--dry-run` 两阶段确认）；
+4. 一句「收尾时用 `/memory-add` 写事实」的提醒 —— 每次会话都发。没有它，agent 不知道有这条通道。
 
 读记忆或收件箱时出错（如收件箱目录在读的当口被 `/memory-loop` 清掉），整个钩子退化为放行（空输出 + exit 0），
 不影响会话（`tests/hook-fail-open.test.mjs` 守着）。兜底这一笔在遥测里记成 `fail_open` 并带错误摘要，
@@ -90,6 +106,8 @@ node <plugin>/hooks/lib/project.mjs clear-inbox                             # �
 | 项 | 默认 | 说明 |
 |---|---|---|
 | `MEMORY_LOOP_MAX_CHARS` | `4000` | SessionStart 单次注入上限（环境变量） |
+| `MEMORY_LOOP_DISTILL_THRESHOLD` | `5` | 收件箱达几条时在 SessionStart 触发预警摘要 |
+| `MEMORY_LOOP_DISTILL_MAX_AGE_DAYS` | `14` | 收件箱最旧候选超过几天时触发预警摘要 |
 | `guardrails.json` → `memory.dir` | `.agents/memory` | 记忆目录（项目级，跟着仓库走；仅收仓库内相对路径） |
 
 ## 怎么验证它在工作

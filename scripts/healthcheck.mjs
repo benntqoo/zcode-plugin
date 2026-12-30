@@ -30,6 +30,9 @@ import { homedir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { resolveProject } from "../plugins/memory-loop/hooks/lib/project.mjs";
+import { auditMemory } from "../plugins/memory-loop/hooks/lib/memory-ops.mjs";
+
 const CI = process.argv.includes("--ci") || !!process.env.CI;
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SKIP_DIRS = new Set([".mimosa", ".git", "__pycache__"]); // 运行时缓存，不算内容差异
@@ -218,9 +221,28 @@ function checkBudget() {
       hardFails++;
       console.log(`  ❌ exit ${r.status}（越线项见其输出）`);
     }
+    checkMemoryAudit();
     return;
   }
   console.log("  ⏭️ 本机没有 python 解释器，跳过");
+  checkMemoryAudit();
+}
+
+function checkMemoryAudit() {
+  try {
+    const ctx = resolveProject(ROOT);
+    if (ctx.isHome) return;
+    const a = auditMemory(ctx);
+    const pct = Math.round(a.memory.usageRatio * 100);
+    if (a.warnings.length === 0) {
+      console.log(`  ✅ memory-loop 审计：MEMORY.md ${a.memory.chars}/${a.memory.maxChars} (${pct}%) · 0 断径 · ${a.inbox.pending} 待蒸馏`);
+    } else {
+      console.log(`  ⚠️ memory-loop 审计（WARN，不阻挡）：MEMORY.md ${a.memory.chars}/${a.memory.maxChars} (${pct}%)`);
+      for (const w of a.warnings) console.log(`       ⚠️ ${w}`);
+    }
+  } catch (e) {
+    console.log(`  ⚠️ memory-loop 审计跳过：${String(e?.message ?? e)}`);
+  }
 }
 
 // ---- E. 钩子遥测摘要 ----

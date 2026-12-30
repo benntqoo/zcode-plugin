@@ -49,7 +49,7 @@ Requirements: ZCode desktop; hook processes need `node` resolvable on `PATH` —
 | Plugin | Version | Kind | One-liner |
 |---|---|---|---|
 | [`skill-forge`](plugins/skill-forge/README.md) | 1.2.2 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
-| [`memory-loop`](plugins/memory-loop/README.md) | 1.1.3 | mechanism · memory | The agent writes durable facts into a candidate inbox at close-out → distill into `MEMORY.md` on demand → re-inject at session start |
+| [`memory-loop`](plugins/memory-loop/README.md) | 1.2.0 | mechanism · memory | Portable git-tracked memory truth layer across IDEs: close-out candidates → threshold alerts & two-stage distillation into `MEMORY.md`/`topics/` → relevance-ranked injection, zero-dep search, and single-file HTML viewer |
 | [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.15 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
 | [`impeccable`](plugins/impeccable/README.md) | 4.12.5 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |
 
@@ -67,12 +67,12 @@ When a task took 5+ steps, bypassed a non-obvious pitfall, or settled a conventi
 
 ### memory-loop — closing the memory loop
 
-Keeps the facts that no document records but every session re-learns with the repo: at close-out the agent writes facts into `<repo>/.agents/memory/inbox/` (one file per fact, duplicates collapse automatically), `/memory-loop` distills them into `MEMORY.md`, and every new session gets `MEMORY.md` injected. **No automatic capture** — the old "first 400 characters of the reply" candidate approach is retired (of 511 candidates across three repos, over 90% were truncated report openings; the first batch of 274 yielded 3 facts).
+A **portable, git-tracked memory truth layer** across agents and IDEs (plain text, zero database, **complementary to IDE-native local memory** rather than mutually exclusive): at close-out the agent writes durable facts into `<repo>/.agents/memory/inbox/` (one file per fact, duplicate-collapsing, supporting `--supersedes` and `--confidence`), `SessionStart` alerts when inbox hits threshold, `/memory-loop --dry-run` previews diffs before atomic write into `MEMORY.md` (with `topics/` for large projects and `archive/` soft-delete for auditability), and new sessions inject a relevance-ranked slice. **No automatic capture** — the old "first 400 characters of the reply" approach is retired (of 511 candidates across three repos, over 90% were truncated report openings; the first batch of 274 yielded 3 facts).
 
-- **Commands**: `/memory-add` (write one fact candidate) · `/memory-loop` (distill; `status` to look only)
-- **Hooks**: `SessionStart` (inject `MEMORY.md` + pending count + a one-line "write facts at close-out" reminder)
-- **Location**: `<repo>/.agents/memory/` by default; override with `memory.dir` in `.agents/guardrails.json` (repo-relative paths only)
-- **In git**: commit `MEMORY.md`; the `inbox/` may be committed in private repos (undistilled facts survive a device change, and concurrent writes from several devices never conflict) and **should be ignored in public repos**
+- **Commands**: `/memory-add` (write fact candidate with optional `--supersedes`/`--confidence`) · `/memory-loop [--dry-run | status | audit | search <query> | view]` (two-stage distillation, truncation/broken-path audit, zero-dep cross-layer search, offline single-file HTML viewer `.viewer.html`)
+- **Hooks**: `SessionStart` (inject relevance-ranked `MEMORY.md` + `topics/` hint + threshold alert summary ≤800 chars + close-out reminder)
+- **Location**: `<repo>/.agents/memory/` by default (`MEMORY.md`, `topics/`, `archive/`, `inbox/`, `.viewer.html`); override with `memory.dir` in `.agents/guardrails.json` (repo-relative paths only)
+- **In git**: commit `MEMORY.md`, `topics/`, and `archive/`; `inbox/` may be committed in private repos and **should be ignored in public repos**; derived `.viewer.html` and `.MEMORY.md.bak` are gitignored
 
 ### project-guardrails — per-project guardrails
 

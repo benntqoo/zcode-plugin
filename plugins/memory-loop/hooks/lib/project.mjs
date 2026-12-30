@@ -7,6 +7,19 @@ import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { addFact, clearInbox, listInbox } from "./store.mjs";
+import {
+  DEFAULT_DISTILL_MAX_AGE_DAYS,
+  DEFAULT_DISTILL_THRESHOLD,
+  DEFAULT_MAX_CHARS,
+  DEFAULT_STALE_DAYS,
+  archiveEntry,
+  auditMemory,
+  listLayerFiles,
+  oldestPendingDays,
+  searchMemory,
+  writeMemoryAtomic,
+} from "./memory-ops.mjs";
+import { generateViewerHtml } from "./viewer.mjs";
 
 const MAX_UP = 40;
 
@@ -114,13 +127,19 @@ function readMemoryDirOverride(root) {
 // 任何异常都输出 {error} 并 exit 1，绝不静默成功。
 // ---------------------------------------------------------------------------
 
-const SUBCOMMANDS = ["status", "add", "pending", "clear-inbox"];
+const SUBCOMMANDS = ["status", "add", "pending", "clear-inbox", "audit", "search", "archive", "view", "write-memory"];
+
+const VALUE_FLAGS = new Set([
+  "--type", "--fact", "--evidence", "--cwd", "--supersedes", "--confidence",
+  "--topic", "--path", "--from", "--match", "--reason", "--replaced-by",
+  "--out", "--max-chars", "--threshold", "--max-age", "--stale-days", "--content",
+]);
 
 function parseArgs(argv) {
   const out = { positional: [], files: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--type" || a === "--fact" || a === "--evidence" || a === "--cwd") out[a.slice(2)] = argv[++i];
+    if (VALUE_FLAGS.has(a)) out[a.slice(2)] = argv[++i];
     else if (a === "--file") out.files.push(argv[++i]);
     else if (typeof a === "string" && a.startsWith("--")) out[a.slice(2)] = true;
     else out.positional.push(a);
@@ -128,32 +147,97 @@ function parseArgs(argv) {
   return out;
 }
 
-function statusOf(ctx) {
+function numOpt(v, fallback) {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
+function statusOf(ctx, opts = {}) {
+  const maxChars = numOpt(opts.maxChars ?? process.env.MEMORY_LOOP_MAX_CHARS, DEFAULT_MAX_CHARS);
+  const threshold = numOpt(opts.threshold ?? process.env.MEMORY_LOOP_DISTILL_THRESHOLD, DEFAULT_DISTILL_THRESHOLD);
+  const maxAgeDays = numOpt(opts.maxAgeDays ?? process.env.MEMORY_LOOP_DISTILL_MAX_AGE_DAYS, DEFAULT_DISTILL_MAX_AGE_DAYS);
   const memFile = join(ctx.memoryDir, "MEMORY.md");
   let memory = { exists: false, lines: 0, bytes: 0 };
+  let memoryChars = 0;
   try {
     if (existsSync(memFile)) {
       const text = readFileSync(memFile, "utf-8");
+      memoryChars = text.trim().length;
       memory = { exists: true, lines: text.split(/\r?\n/).length, bytes: Buffer.byteLength(text, "utf-8") };
     }
   } catch {
     // 读不了按不存在处理
   }
-  return { root: ctx.root, memoryDir: ctx.memoryDir, pending: listInbox(ctx).length, memory };
+  const inbox = listInbox(ctx);
+  const ageDays = oldestPendingDays(inbox);
+  const usageRatio = maxChars > 0 ? Number((memoryChars / maxChars).toFixed(3)) : 0;
+  return {
+    root: ctx.root,
+    memoryDir: ctx.memoryDir,
+    pending: inbox.length,
+    memory,
+    memoryChars,
+    maxChars,
+    truncated: memoryChars > maxChars,
+    usageRatio,
+    oldestPendingDays: ageDays,
+    pendingOverThreshold: inbox.length >= threshold || ageDays >= maxAgeDays,
+    topicsCount: listLayerFiles(ctx, "topics").length,
+    archiveCount: listLayerFiles(ctx, "archive").length,
+  };
 }
 
 export function main(argv = process.argv.slice(2)) {
   const a = parseArgs(argv);
-  const [sub] = a.positional;
+  const [sub, ...rest] = a.positional;
   try {
     const ctx = resolveProject(a.cwd);
     if (ctx.isHome) throw new Error("cwd 解析到 home —— home 不是项目，拒绝操作（防把项目记忆写进全局目录）");
-    if (sub === "status") return statusOf(ctx);
+    const maxChars = numOpt(a["max-chars"] ?? process.env.MEMORY_LOOP_MAX_CHARS, DEFAULT_MAX_CHARS);
+    const threshold = numOpt(a.threshold ?? process.env.MEMORY_LOOP_DISTILL_THRESHOLD, DEFAULT_DISTILL_THRESHOLD);
+    const maxAgeDays = numOpt(a["max-age"] ?? process.env.MEMORY_LOOP_DISTILL_MAX_AGE_DAYS, DEFAULT_DISTILL_MAX_AGE_DAYS);
+    const staleDays = numOpt(a["stale-days"], DEFAULT_STALE_DAYS);
+
+    if (sub === "status") return statusOf(ctx, { maxChars, threshold, maxAgeDays });
     if (sub === "add") {
-      return addFact(ctx, { type: a.type, fact: a.fact, evidence: a.evidence, files: a.files });
+      return addFact(ctx, {
+        type: a.type,
+        fact: a.fact,
+        evidence: a.evidence,
+        files: a.files,
+        confidence: a.confidence,
+        supersedes: a.supersedes,
+      });
     }
     if (sub === "pending") return { records: listInbox(ctx) };
     if (sub === "clear-inbox") return clearInbox(ctx);
+    if (sub === "audit") return auditMemory(ctx, { maxChars, threshold, maxAgeDays, staleDays });
+    if (sub === "search") {
+      return searchMemory(ctx, {
+        query: rest.join(" "),
+        topic: a.topic || "",
+        pathFilter: a.path || "",
+        includeArchive: !!a["include-archive"],
+      });
+    }
+    if (sub === "archive") {
+      return archiveEntry(ctx, {
+        match: a.match,
+        from: a.from || "MEMORY.md",
+        reason: a.reason,
+        replacedBy: a["replaced-by"] || "",
+      });
+    }
+    if (sub === "view") {
+      return generateViewerHtml(ctx, {
+        outPath: a.out || undefined,
+        maxChars,
+        threshold,
+        maxAgeDays,
+        staleDays,
+      });
+    }
+    if (sub === "write-memory") return writeMemoryAtomic(ctx, a.content);
     throw new Error(`未知子命令: ${sub ?? "(空)"} —— 只认 ${SUBCOMMANDS.join(" / ")}`);
   } catch (e) {
     return { error: String(e?.message ?? e) };
@@ -175,8 +259,14 @@ async function readStdinText() {
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
   const argv = process.argv.slice(2);
   if (argv[0] === "add" && !argv.includes("--fact")) argv.push("--fact", await readStdinText());
+  if (argv[0] === "write-memory" && !argv.includes("--content")) argv.push("--content", await readStdinText());
   const out = main(argv);
-  if (out.records) for (const r of out.records) console.log(JSON.stringify(r));
-  else console.log(JSON.stringify(out));
+  if (out.records) {
+    for (const r of out.records) console.log(JSON.stringify(r));
+  } else if (argv[0] === "search" && !argv.includes("--json") && Array.isArray(out.hits)) {
+    for (const h of out.hits) console.log(`${h.file}:${h.line}: ${h.text}`);
+  } else {
+    console.log(JSON.stringify(out));
+  }
   process.exit(out.error ? 1 : 0);
 }

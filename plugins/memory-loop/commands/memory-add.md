@@ -35,14 +35,15 @@ argument-hint: "<事实一句话>  例: /memory-add ZCode 内置浏览器不共�
    ```bash
    # 插件根从安装注册表取（当前激活版本；不写死版本号，也不去猜缓存目录）
    ML=$(node -e "const p=require(require('os').homedir()+'/.zcode/cli/plugins/installed_plugins.json').plugins.find(x=>x.name==='memory-loop');if(!p)process.exit(1);process.stdout.write(p.installPath)")/hooks/lib/project.mjs
-   node "$ML" add --type <类型> --evidence "<提交号或文件或文档位置>" --file <相关文件> <<'FACT'
+   node "$ML" add --type <类型> --evidence "<提交号或文件或文档位置>" --file <相关文件> [--confidence high|medium|low] [--supersedes "<旧说法关键词>"] <<'FACT'
    <事实正文，一行或多行均可>
    FACT
    ```
 
    第一行取不到（命令报错退出）= 插件没装或注册表结构变了；`add` 报「未知子命令」= 安装态还是旧版（<1.1.0），
    要在 GUI 里更新插件。两种情况都**停下报告**，不要改用仓库源或自己拼的路径。
-   多个 `--file` 就重复写；事实很短时也可以直接 `--fact "<正文>` 而不用标准输入。
+   多个 `--file` 就重复写；若新事实推翻了 `MEMORY.md` 里的旧结论，加 `--supersedes "<旧说法关键词>"`（蒸馏时强制取代）；
+   推断或未实测项可标 `--confidence medium|low`；事实很短时也可以直接 `--fact "<正文>"` 而不用标准输入。
 
 ## 看输出
 

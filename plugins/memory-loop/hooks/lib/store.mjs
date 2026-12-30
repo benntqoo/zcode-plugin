@@ -13,8 +13,10 @@ import { join } from "node:path";
 
 /** 事实类型。 */
 export const FACT_TYPES = ["convention", "pitfall", "fact", "preference", "pointer"];
+export const CONFIDENCE_LEVELS = ["high", "medium", "low"];
 export const FACT_MAX_CHARS = 600;
 export const EVIDENCE_MAX_CHARS = 300;
+export const SUPERSEDES_MAX_CHARS = 300;
 export const FILE_MAX_CHARS = 200;
 
 const INBOX_DIR = "inbox";
@@ -25,7 +27,7 @@ export function factId(type, fact) {
 }
 
 /** 校验并规整一条事实。成功返回 { record }，否则 { error }（绝不抛错）。 */
-export function normalizeFact({ type, fact, evidence, files } = {}) {
+export function normalizeFact({ type, fact, evidence, files, confidence, supersedes } = {}) {
   if (!FACT_TYPES.includes(type)) {
     return { error: `未知类型「${type}」—— 只认 ${FACT_TYPES.join(" / ")}` };
   }
@@ -47,6 +49,19 @@ export function normalizeFact({ type, fact, evidence, files } = {}) {
       .map((f) => f.trim().replace(/\\/g, "/"))
       .filter((f) => f.length <= FILE_MAX_CHARS))];
     if (list.length) record.files = list;
+  }
+  if (confidence !== undefined && confidence !== null && String(confidence).trim() !== "") {
+    const c = String(confidence).trim().toLowerCase();
+    if (!CONFIDENCE_LEVELS.includes(c)) {
+      return { error: `未知信心等级「${confidence}」—— 只认 ${CONFIDENCE_LEVELS.join(" / ")}` };
+    }
+    record.confidence = c;
+  }
+  if (typeof supersedes === "string" && supersedes.trim()) {
+    if (supersedes.trim().length > SUPERSEDES_MAX_CHARS) {
+      return { error: `supersedes 超过上限 ${SUPERSEDES_MAX_CHARS} 字符` };
+    }
+    record.supersedes = supersedes.trim();
   }
   return { record };
 }
@@ -107,6 +122,8 @@ export function addFact(ctx, input) {
       record = { ...existing };
       if (!record.evidence && n.record.evidence) record.evidence = n.record.evidence;
       if (!record.files && n.record.files) record.files = n.record.files;
+      if (!record.confidence && n.record.confidence) record.confidence = n.record.confidence;
+      if (!record.supersedes && n.record.supersedes) record.supersedes = n.record.supersedes;
       if (JSON.stringify(record) === JSON.stringify(existing)) {
         return { added: false, id, duplicate: true, pending: listInbox(ctx).length }; // 没有新信息，不写
       }

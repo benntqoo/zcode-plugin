@@ -44,3 +44,5 @@ plugins/impeccable/skills/impeccable/scripts/bin/
 .agents/memory/inbox/
 .agents/memory/candidates.jsonl
 .agents/memory/state.json
+.agents/memory/.viewer.html
+.agents/memory/.MEMORY.md.bak

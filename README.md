@@ -49,7 +49,7 @@
 | 插件 | 版本 | 类型 | 一句话 |
 |---|---|---|---|
 | [`skill-forge`](plugins/skill-forge/README.md) | 1.2.2 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
-| [`memory-loop`](plugins/memory-loop/README.md) | 1.1.3 | 机制 · 记忆闭环 | agent 收尾时把值得长期保留的事实写入候选收件箱 → 按需蒸馏进 `MEMORY.md` → 会话开始自动注入 |
+| [`memory-loop`](plugins/memory-loop/README.md) | 1.2.0 | 机制 · 记忆闭环 | 跨 IDE 可便携记忆真值层（随 git）：收尾写候选 → 门槛预警＋两阶段蒸馏进 `MEMORY.md`/`topics/` → 开场相关性注入，附零依赖检索与单档 HTML 检视器 |
 | [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.15 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
 | [`impeccable`](plugins/impeccable/README.md) | 4.12.5 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |
 
@@ -67,12 +67,12 @@
 
 ### memory-loop —— 记忆闭环
 
-让「文档没写、但换个会话还会再踩」的事实跟着仓库走：agent 在收尾时把事实写进 `<repo>/.agents/memory/inbox/`（一条一个文件，同文自动去重），用 `/memory-loop` 蒸馏进 `MEMORY.md`，新会话开场自动注入。**不做自动抓取** —— 截「回复前 400 字」当候选的做法已废弃（实测三个仓库 511 条候选九成以上是被截断的汇报开头，头一批 274 条只蒸出 3 条事实）。
+跨 Agent / 跨 IDE / 迁移环境的**可便携记忆真值层**（纯文本随 git，与 IDE 自带的本机私有记忆**分层互补**而非互斥）：agent 在收尾时把事实写进 `<repo>/.agents/memory/inbox/`（一条一个文件，同文自动去重，支持 `--supersedes` / `--confidence`），达门槛时开场预警，经 `/memory-loop --dry-run` 两阶段确认后原子蒸馏进 `MEMORY.md`（大项目可下沉专题全文到 `topics/`，淘汰走 `archive/` 软删留审计），新会话开场按相关性排序注入。**不做自动抓取** —— 截「回复前 400 字」当候选的做法已废弃（实测三个仓库 511 条候选九成以上是被截断的汇报开头，头一批 274 条只蒸出 3 条事实）。
 
-- **命令**：`/memory-add`（写一条事实候选）· `/memory-loop`（蒸馏；`status` 只看）
-- **钩子**：`SessionStart`（注入 `MEMORY.md` + 待蒸馏条数 + 一句「收尾时写事实」的提醒）
-- **目录**：默认 `<repo>/.agents/memory/`，可用 `.agents/guardrails.json` 的 `memory.dir` 改（仅收仓库内相对路径）
-- **入库**：`MEMORY.md` 随仓库提交；收件箱 `inbox/` 私人仓可入库（未蒸馏的事实换设备也在，且多设备同时写不冲突），**公开仓应忽略**
+- **命令**：`/memory-add`（写候选，支持 `--supersedes`/`--confidence`）· `/memory-loop [--dry-run | status | audit | search <词> | view]`（两阶段蒸馏、截断/断径审计、零依赖跨层检索、生成零 CDN 单档 HTML 检视器 `.viewer.html`）
+- **钩子**：`SessionStart`（注入 `MEMORY.md` 相关性排序切片 + `topics/` 提示 + 达门槛预警摘要 ≤800 字符 + 收尾写事实提醒）
+- **目录**：默认 `<repo>/.agents/memory/`（含 `MEMORY.md`、`topics/`、`archive/`、`inbox/`、`.viewer.html`），可用 `.agents/guardrails.json` 的 `memory.dir` 改（仅收仓库内相对路径）
+- **入库**：`MEMORY.md`、`topics/`、`archive/` 随仓库提交；收件箱 `inbox/` 私人仓可入库，**公开仓应忽略**；衍生视图 `.viewer.html` 与 `.MEMORY.md.bak` 一律忽略
 
 ### project-guardrails —— 项目护栏
 
