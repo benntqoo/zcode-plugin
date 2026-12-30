@@ -41,7 +41,10 @@
 | 文件 | 私人仓库 | 公开仓库 |
 |---|---|---|
 | `MEMORY.md` | 提交 | 提交 —— 它就是你要公开的项目记忆 |
+| `topics/` | 提交 | 提交 —— 大项目专题全文，随 git 跨设备 |
+| `archive/` | 提交 | 提交 —— 软删归档记录，保留决策与取代审计 |
 | `inbox/` | 建议提交：未蒸馏的事实换设备也在；一条一个文件，多台设备同时写也不会合并冲突 | **不要提交**：未复核的内容不进公开仓（把 `.agents/memory/inbox/` 加进 `.gitignore`） |
+| `.viewer.html` / `.MEMORY.md.bak` | **不要提交**（衍生文件与备份，各仓自行加 `.gitignore` 或 `.git/info/exclude`） | **不要提交** |
 
 公开仓里未蒸馏的候选只在本机 —— 换设备前先跑一次 `/memory-loop`。
 
@@ -72,17 +75,17 @@
 手动脚本入口（`<plugin>` = 本插件安装目录）：
 
 ```bash
-node <plugin>/hooks/lib/project.mjs status                                   # {root, memoryDir, pending, memory, truncated, usageRatio, ...}
+node <plugin>/hooks/lib/project.mjs status [--max-chars N] [--threshold N] [--max-age N]  # {root, memoryDir, pending, memory, truncated, usageRatio, ...}
 node <plugin>/hooks/lib/project.mjs add --type pitfall --evidence "abc1234" --supersedes "旧说法" --confidence high <<'FACT'
 ClickHouse 的 rand() 没有种子，每次抽样都不同；要可复现就用带固定键的 cityHash64。
 FACT
 node <plugin>/hooks/lib/project.mjs pending                                  # 每行一条待蒸馏候选
-node <plugin>/hooks/lib/project.mjs write-memory < MEMORY.md                 # 原子写入 MEMORY.md（备份 → tmp → rename → 校验）
+node <plugin>/hooks/lib/project.mjs write-memory [--content "..."] < MEMORY.md  # 原子写入 MEMORY.md（备份 → tmp → rename → 校验）
 node <plugin>/hooks/lib/project.mjs clear-inbox                              # 蒸馏完成后清空
-node <plugin>/hooks/lib/project.mjs audit                                    # 断径 / 超限 / 积压 / 长寿未复核
-node <plugin>/hooks/lib/project.mjs search "关键词" --include-archive        # 零依赖检索（可加 --topic / --path / --json）
-node <plugin>/hooks/lib/project.mjs archive --match "旧条目" --reason "已迁移" # 软删归档到 archive/YYYY-MM.md（永不自动 commit）
-node <plugin>/hooks/lib/project.mjs view                                     # 生成单档 HTML 检视器（默认 .agents/memory/.viewer.html）
+node <plugin>/hooks/lib/project.mjs audit [--max-chars N] [--threshold N] [--max-age N] [--stale-days N]  # 断径 / 超限 / 积压 / 长寿未复核
+node <plugin>/hooks/lib/project.mjs search "关键词" [--topic slug] [--path rel] [--include-archive] [--json]  # 零依赖检索（带 --topic 时不扫 archive/；搜 -- 开头词先加 --）
+node <plugin>/hooks/lib/project.mjs archive --match "旧条目" --reason "已迁移" [--from MEMORY.md] [--replaced-by "..."] # 软删归档（整段含缩进延续行移出并归档，永不自动 commit）
+node <plugin>/hooks/lib/project.mjs view [--out path] [--max-chars N] [--threshold N] [--max-age N] [--stale-days N]  # 生成零 CDN 单档 HTML 检视器（默认 .agents/memory/.viewer.html，含仪表板、高亮搜索、筛选与安全单引号 CLI 复制）
 ```
 
 类型：`convention`（口径 / 约定）· `pitfall`（坑，含根因）· `fact`（外部系统与环境事实）·

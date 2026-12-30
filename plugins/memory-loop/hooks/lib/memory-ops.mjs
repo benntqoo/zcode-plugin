@@ -8,7 +8,10 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { listInbox } from "./store.mjs";
+
+export const DEFAULT_CLI_PATH = fileURLToPath(new URL("./project.mjs", import.meta.url));
 
 export const DEFAULT_MAX_CHARS = 4000;
 export const DEFAULT_DISTILL_THRESHOLD = 5;
@@ -83,7 +86,7 @@ export function oldestPendingDays(records, now = Date.now()) {
 }
 
 /** 生成 SessionStart 的收件箱提示（达门槛时附 ≤800 字符摘要，引导 --dry-run 两阶段确认）。 */
-export function formatInboxHint(records, { memoryDir, threshold = DEFAULT_DISTILL_THRESHOLD, maxAgeDays = DEFAULT_DISTILL_MAX_AGE_DAYS, now = Date.now() } = {}) {
+export function formatInboxHint(records, { memoryDir, cliPath = DEFAULT_CLI_PATH, threshold = DEFAULT_DISTILL_THRESHOLD, maxAgeDays = DEFAULT_DISTILL_MAX_AGE_DAYS, now = Date.now() } = {}) {
   const pending = records.length;
   if (pending === 0) return null;
   const ageDays = oldestPendingDays(records, now);
@@ -118,12 +121,19 @@ export function formatInboxHint(records, { memoryDir, threshold = DEFAULT_DISTIL
     lines.push(oneLine);
     used += oneLine.length + 1;
   }
-  if (omitted > 0) lines.push(`…另有 ${omitted} 条候选（运行 node "$ML" pending 查看全部）`);
+  const normCli = String(cliPath).replace(/\\/g, "/");
+  if (omitted > 0) lines.push(`…另有 ${omitted} 条候选（运行 node '${normCli}' pending 查看全部）`);
   return header + lines.join("\n");
 }
 
-/** 解析 MEMORY.md 为「头部 + 分节 + 列表条目」。格式不规则（无标题或无列表条目）返回 null。 */
-export function parseMemoryEntries(markdown) {
+/**
+ * 解析 Markdown 记忆文件为「头部 + 分节 + 多行列表条目」。
+ * 条目边界：列首 `- ` / `* ` 为新条目，其后的缩进延续行（含缩进子列表）归属同一条目，
+ * 直到空行、下一个列首列表项或标题为止。
+ * 供排序注入、archive 软删与 HTML 检视器共用同一模型。
+ * 当没有列表条目时返回 null（默认要求含 ##/### 标题；allowNoHeading=true 时允许无标题文件）。
+ */
+export function parseMemoryEntries(markdown, { allowNoHeading = false } = {}) {
   const normalized = String(markdown ?? "").replace(/\r\n/g, "\n");
   const lines = normalized.split("\n");
   const headerLines = [];
@@ -131,6 +141,13 @@ export function parseMemoryEntries(markdown) {
   let currentSection = null;
   let currentEntry = null;
   let entryCount = 0;
+
+  const ensureImplicitSection = () => {
+    if (!currentSection) {
+      currentSection = { heading: "", title: "", entries: [], preamble: [] };
+      sections.push(currentSection);
+    }
+  };
 
   const flushEntry = () => {
     if (currentEntry && currentSection) {
@@ -142,28 +159,32 @@ export function parseMemoryEntries(markdown) {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const hMatch = /^(#{2,3})\s+(.+)$/.exec(line);
-    if (hMatch) {
+    const hMatch = /^(#{1,3})\s+(.+)$/.exec(line);
+    if (hMatch && (hMatch[1].length >= 2 || allowNoHeading)) {
       flushEntry();
       currentSection = { heading: line, title: hMatch[2].trim(), entries: [], preamble: [] };
       sections.push(currentSection);
       continue;
     }
-    if (!currentSection) {
+    if (!currentSection && !allowNoHeading) {
       headerLines.push(line);
       continue;
     }
-    if (/^\s*[-*]\s+/.test(line)) {
+    if (/^[-*]\s+/.test(line)) {
       flushEntry();
-      currentEntry = { lines: [line], startLine: i + 1, sectionTitle: currentSection.title };
+      ensureImplicitSection();
+      currentEntry = { lines: [line], startLine: i + 1, endLine: i + 1, sectionTitle: currentSection.title };
     } else if (currentEntry) {
       if (line.trim() === "") {
         flushEntry();
       } else {
         currentEntry.lines.push(line);
+        currentEntry.endLine = i + 1;
       }
-    } else if (line.trim() !== "") {
+    } else if (currentSection && line.trim() !== "") {
       currentSection.preamble.push(line);
+    } else if (!currentSection) {
+      headerLines.push(line);
     }
   }
   flushEntry();
@@ -296,8 +317,8 @@ export function rankAndSelectMemory(markdown, { maxChars = DEFAULT_MAX_CHARS, ch
     for (const p of picked) outLines.push(p.raw);
   });
 
-  const topicNote = droppedTopics.length ? `（主题：${droppedTopics.join("、")}）` : "";
-  outLines.push(`…（已按相关性裁剪，另有 ${dropped.length} 条未注入${topicNote}；可用 project.mjs search 检索或查看 ${memFile}）`);
+  const topicNote = droppedTopics.length ? `（主题：${droppedTopics.slice(0, 3).join("、")}${droppedTopics.length > 3 ? "等" : ""}）` : "";
+  outLines.push(`…（已按相关性裁剪，另有 ${dropped.length} 条未注入${topicNote}；可用 /memory-loop search 检索或查看 ${memFile}）`);
 
   return {
     text: outLines.join("\n").trim(),
@@ -493,18 +514,27 @@ export function archiveEntry(ctx, { match, from = "MEMORY.md", reason, replacedB
   const raw = readFileSync(srcAbs, "utf-8");
   const eol = raw.includes("\r\n") ? "\r\n" : "\n";
   const lines = raw.split(/\r?\n/);
-  const idx = lines.findIndex((l) => /^\s*[-*]\s+/.test(l) && l.toLowerCase().includes(mText.toLowerCase()));
-  if (idx < 0) return { error: `在 ${relFrom} 中未匹配到含「${mText}」的列表条目` };
+  const parsed = parseMemoryEntries(raw, { allowNoHeading: true });
+  const allEntries = parsed ? parsed.sections.flatMap((s) => s.entries) : [];
+  const matchedEntry = allEntries.find((e) => e.lines.join("\n").toLowerCase().includes(mText.toLowerCase()));
+  if (!matchedEntry) return { error: `在 ${relFrom} 中未匹配到含「${mText}」的列表条目` };
 
-  const removedLine = lines[idx];
+  const startIdx = matchedEntry.startLine - 1;
+  const endIdx = matchedEntry.endLine - 1;
+  const removedBlock = lines.slice(startIdx, endIdx + 1);
+  const removedLine = removedBlock.join("\n");
   const d = new Date(now);
   const ym = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
   const ymd = `${ym}-${String(d.getUTCDate()).padStart(2, "0")}`;
   const archiveRel = `archive/${ym}.md`;
   const archiveAbs = join(ctx.memoryDir, "archive", `${ym}.md`);
   const rep = replacedBy && String(replacedBy).trim() ? ` | replaced_by: ${String(replacedBy).trim()}` : "";
-  const cleanedBody = removedLine.replace(/^\s*[-*]\s+/, "");
-  const archiveLine = `- [superseded ${ymd} | from: ${relFrom} | reason: ${rText}${rep}] ${cleanedBody}`;
+  const firstCleaned = removedBlock[0].replace(/^[-*]\s+/, "");
+  const contLines = removedBlock.slice(1).map((l) => (l.startsWith("  ") ? l : `  ${l}`));
+  const archiveLine = [
+    `- [superseded ${ymd} | from: ${relFrom} | reason: ${rText}${rep}] ${firstCleaned}`,
+    ...contLines,
+  ].join("\n");
 
   try {
     // 第 1 步：先原子写归档文件
@@ -513,8 +543,8 @@ export function archiveEntry(ctx, { match, from = "MEMORY.md", reason, replacedB
       : `# Memory Archive (${ym})`;
     writeTextAtomic(archiveAbs, `${existingArchive}\n${archiveLine}\n`);
 
-    // 第 2 步：再原子更新原活跃档
-    const remaining = [...lines.slice(0, idx), ...lines.slice(idx + 1)].join(eol);
+    // 第 2 步：再原子更新原活跃档（整段移出，不留孤儿延续行）
+    const remaining = [...lines.slice(0, startIdx), ...lines.slice(endIdx + 1)].join(eol);
     writeTextAtomic(srcAbs, remaining);
 
     return {
@@ -522,6 +552,7 @@ export function archiveEntry(ctx, { match, from = "MEMORY.md", reason, replacedB
       from: relFrom,
       archiveFile: archiveRel,
       removedLine: removedLine.trim(),
+      removedLines: removedBlock.length,
       archiveLine,
     };
   } catch (e) {

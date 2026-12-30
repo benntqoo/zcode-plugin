@@ -39,8 +39,8 @@ node "$ML" status                        # → JSON: {root, memoryDir, pending, 
 2. **快捷只读子模式**：
    - `$ARGUMENTS` 是 `status` → 只汇报待蒸馏条数、截断率（`usageRatio`）、专题/归档数，到此为止。
    - `$ARGUMENTS` 是 `audit` → 跑 `node "$ML" audit`，汇报断径、超限与长寿未复核项。
-   - `$ARGUMENTS` 以 `search ` 开头 → 跑 `node "$ML" search <关键词>`（支持 `--topic` / `--path` / `--include-archive` / `--json`）。
-   - `$ARGUMENTS` 是 `view` → 跑 `node "$ML" view`，生成单档 HTML 检视器（默认 `<memoryDir>/.viewer.html`，已 gitignore）并汇报路径。
+   - `$ARGUMENTS` 以 `search ` 开头 → 跑 `node "$ML" search <关键词>`（支持 `--topic` / `--path` / `--include-archive` / `--json`；注意：带 `--topic` 时只搜该专题、不扫 `archive/`；搜以 `--` 开头的词请先加 `--` 分隔）。
+   - `$ARGUMENTS` 是 `view` → 跑 `node "$ML" view`，生成单档 HTML 检视器（默认 `<memoryDir>/.viewer.html`；本仓 `.gitignore` 已忽略，**其它仓库请自行将 `.agents/memory/.viewer.html` 与 `.agents/memory/.MEMORY.md.bak` 加入 `.gitignore` 或 `.git/info/exclude`**）并汇报路径。
 
 3. **读现有记忆与全部候选**：
 
@@ -57,15 +57,15 @@ node "$ML" status                        # → JSON: {root, memoryDir, pending, 
    - **候选之间相互矛盾** —— 以来源更新、证据更硬的那条为准，并在记忆里写明日期。
    - 拿不准某条是否仍然成立 → 去仓库里核实（文件还在不在、代码是否已改），**不要凭印象**。
 
-5. **`--dry-run` 两阶段确认（强烈建议）**：
-   - 当 `$ARGUMENTS` 含 `--dry-run`（或从 SessionStart 预警触发）时，**先输出分类表（并入 / 取代 / 归档 / 丢弃）与目标 `MEMORY.md` 的变更 diff，等待用户明确确认**，确认前不改文件、不清空收件箱。
+5. **两阶段确认（必须）**：
+   - 正式写入前**必须**先输出分类表（并入 / 取代 / 归档 / 丢弃）与目标 `MEMORY.md` 的变更 diff，等待用户明确确认（`--dry-run` 模式即停在此步）；用户确认前不得改文件、不得清空收件箱。
 
-6. **原子写入 `$MEM/MEMORY.md`（顺序铁律：先写并校验，最后才清收件箱）**：
+6. **原子写入 `$MEM/MEMORY.md`（必须，且先写校验后再清收件箱）**：
    - 首行保留 `<!-- memory-loop -->`；高优先必留项可标 `[pin]`。
    - 开头写明「真值载体优先」：规则看 `AGENTS.md`、待办看 HANDOFF、细节看 docs —— 记忆只放它们没写的。
-   - **按主题分组，不按时间**；每条一行，短到能被扫读；每条带日期。
+   - **按主题分组，不按时间**；每条一行（或带缩进延续行），短到能被扫读；每条带日期。
    - 整份 `MEMORY.md` 尽量控制在 4000 字符内（`status` 的 `usageRatio` < 80%）；长专题下沉到 `topics/*.md`。
-   - 优先通过原子写入入口落盘（自动备份 `.MEMORY.md.bak` → `.tmp` → `rename` → 内容校验）：
+   - **必须**通过原子写入入口落盘（自动备份 `.MEMORY.md.bak` → `.tmp` → `rename` → 内容校验）：
 
    ```bash
    node "$ML" write-memory <<'EOF'

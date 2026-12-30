@@ -64,7 +64,7 @@ ZCode 本地插件市场仓库：`plugins/` 下每个子目录是一个可安装
 ```bash
 node --test tests/*.test.mjs                               # 单元 + 回归
 bash plugins/project-guardrails/test/entrypoints.test.sh   # 钩子直调回归
-node scripts/healthcheck.mjs                               # A 版本 / B 缓存 / C 审计 / D 体量闸
+node scripts/healthcheck.mjs                               # A 版本 / B 缓存 / C 审计 / D 体量闸 / M 记忆审计（含 --ci）
                                                            # E 遥测 / F 技能安装态 / G 回归 / H 文档链接
 ```
 

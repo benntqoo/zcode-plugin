@@ -75,7 +75,7 @@ try {
   const topics = listLayerFiles(ctx, "topics");
   if (topics.length > 0) {
     parts.push(
-      `[memory-loop] 另有 ${topics.length} 份专题全文（${topics.map((t) => t.rel).join("、")}），不占启动预算；按需用 \`project.mjs search <关键词>\` 检索。`,
+      `[memory-loop] 另有 ${topics.length} 份专题全文（${topics.map((t) => t.rel).join("、")}），不占启动预算；按需用 /memory-loop search <关键词> 检索。`,
     );
   }
 

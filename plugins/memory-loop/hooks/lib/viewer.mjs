@@ -1,10 +1,15 @@
 // 生成式单档 HTML 记忆检视器（零外部依赖、零 CDN、离线双击即开、XSS 安全转义）。
 // 默认输出：<memoryDir>/.viewer.html（建议 gitignore，随时可重建）。
+// 複製出的 CLI 指令使用 import.meta.url 解析的真实 project.mjs 绝对路径，
+// 并按所选 shell（Bash / PowerShell）做单引号安全跳脱，绝不把记忆文字当 shell 代码执行。
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { listInbox } from "./store.mjs";
-import { auditMemory, listLayerFiles, writeTextAtomic } from "./memory-ops.mjs";
+import { auditMemory, listLayerFiles, parseMemoryEntries, writeTextAtomic } from "./memory-ops.mjs";
+
+export const CLI_ABS_PATH = fileURLToPath(new URL("./project.mjs", import.meta.url));
 
 /** 将 JSON 安全嵌入 <script type="application/json">，防止 </script> 与 HTML 注入。 */
 export function safeEmbedJson(obj) {
@@ -16,40 +21,73 @@ export function safeEmbedJson(obj) {
     .replace(/\u2029/g, "\\u2029");
 }
 
-function parseBulletItems(text, file, layer, brokenSet, staleLineSet) {
+/**
+ * 针对目标 shell 做严格单引号跳脱：
+ * - bash (POSIX sh / Git Bash): 单引号内不展开任何 $() / `` / $VAR / " / \，仅 ' → '\''
+ * - pwsh (PowerShell): 单引号内不展开任何 $() / `` / $VAR / " / \，仅 ' → ''
+ */
+export function quoteShellArg(value, shell = "bash") {
+  const s = String(value ?? "");
+  if (shell === "pwsh") return `'${s.replace(/'/g, "''").replace(/"/g, '\\"')}'`;
+  return `'${s.replace(/'/g, "'\\''")}'`;
+}
+
+/** 构造可直接粘贴执行的 add 指令（纯函数，供检视器与单元测试共用）。 */
+export function buildAddCliCommand({ cliPath = CLI_ABS_PATH, cwd, type = "fact", fact = "", evidence = "", supersedes = "", confidence = "", shell = "bash" } = {}) {
+  const normCli = shell === "bash" ? String(cliPath).replace(/\\/g, "/") : String(cliPath);
+  const args = ["node", quoteShellArg(normCli, shell), "add"];
+  if (cwd) args.push("--cwd", quoteShellArg(shell === "bash" ? String(cwd).replace(/\\/g, "/") : String(cwd), shell));
+  args.push("--type", quoteShellArg(type, shell), "--fact", quoteShellArg(fact, shell));
+  if (evidence) args.push("--evidence", quoteShellArg(evidence, shell));
+  if (supersedes) args.push("--supersedes", quoteShellArg(supersedes, shell));
+  if (confidence) args.push("--confidence", quoteShellArg(confidence, shell));
+  return args.join(" ");
+}
+
+/** 构造可直接粘贴执行的 archive 指令（纯函数，供检视器与单元测试共用）。 */
+export function buildArchiveCliCommand({ cliPath = CLI_ABS_PATH, cwd, from = "MEMORY.md", match = "", reason = "请填写淘汰或取代原因", shell = "bash" } = {}) {
+  const normCli = shell === "bash" ? String(cliPath).replace(/\\/g, "/") : String(cliPath);
+  const args = ["node", quoteShellArg(normCli, shell), "archive"];
+  if (cwd) args.push("--cwd", quoteShellArg(shell === "bash" ? String(cwd).replace(/\\/g, "/") : String(cwd), shell));
+  args.push("--from", quoteShellArg(from, shell), "--match", quoteShellArg(match, shell), "--reason", quoteShellArg(reason, shell));
+  return args.join(" ");
+}
+
+/** 与排序、archive 共用 parseMemoryEntries，保留完整多行延续内容。 */
+function collectEntries(text, file, layer, brokenSet, staleLineSet) {
+  const parsed = parseMemoryEntries(text, { allowNoHeading: true });
+  if (!parsed) return [];
   const items = [];
-  const lines = String(text ?? "").split(/\r?\n/);
-  let section = file;
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const hm = /^#{1,3}\s+(.+)$/.exec(line);
-    if (hm) {
-      section = hm[1].trim();
-      continue;
+  for (const sec of parsed.sections) {
+    const section = sec.title || file;
+    for (const ent of sec.entries) {
+      const body = ent.lines
+        .map((l, idx) => (idx === 0 ? l.replace(/^[-*]\s+/, "") : l))
+        .join("\n")
+        .trim();
+      const dm = /\b(20\d{2}-\d{2}-\d{2})\b/.exec(body);
+      let type = "fact";
+      if (/pitfall|坑|根因/i.test(body)) type = "pitfall";
+      else if (/convention|口径|约定/i.test(body)) type = "convention";
+      else if (/preference|偏好|口味/i.test(body)) type = "preference";
+      else if (/pointer|指针|见\s*`/i.test(body)) type = "pointer";
+      const broken = [...brokenSet].filter((r) => body.includes(r));
+      const stale = staleLineSet.has(`${file}:${ent.startLine}`);
+      items.push({
+        id: `${file}:${ent.startLine}`,
+        layer,
+        file,
+        line: ent.startLine,
+        endLine: ent.endLine,
+        section,
+        type,
+        date: dm ? dm[1] : "",
+        text: body,
+        firstLine: ent.lines[0].replace(/^[-*]\s+/, "").trim(),
+        brokenPaths: broken,
+        stale,
+      });
     }
-    if (!/^\s*[-*]\s+/.test(line)) continue;
-    const body = line.replace(/^\s*[-*]\s+/, "").trim();
-    const dm = /\b(20\d{2}-\d{2}-\d{2})\b/.exec(body);
-    let type = "fact";
-    if (/pitfall|坑|根因/i.test(body)) type = "pitfall";
-    else if (/convention|口径|约定/i.test(body)) type = "convention";
-    else if (/preference|偏好|口味/i.test(body)) type = "preference";
-    else if (/pointer|指针|见\s*`/i.test(body)) type = "pointer";
-    const lineNo = i + 1;
-    const broken = [...brokenSet].filter((r) => body.includes(r));
-    const stale = staleLineSet.has(`${file}:${lineNo}`);
-    items.push({
-      id: `${file}:${lineNo}`,
-      layer,
-      file,
-      line: lineNo,
-      section,
-      type,
-      date: dm ? dm[1] : "",
-      text: body,
-      brokenPaths: broken,
-      stale,
-    });
   }
   return items;
 }
@@ -69,15 +107,15 @@ export function generateViewerHtml(ctx, { outPath, maxChars, threshold, maxAgeDa
   const memFile = join(ctx.memoryDir, "MEMORY.md");
   const memRaw = existsSync(memFile) ? readFileSync(memFile, "utf-8") : "";
   if (memRaw) {
-    items.push(...parseBulletItems(memRaw, "MEMORY.md", "memory", brokenByFile.get("MEMORY.md") ?? new Set(), staleSet));
+    items.push(...collectEntries(memRaw, "MEMORY.md", "memory", brokenByFile.get("MEMORY.md") ?? new Set(), staleSet));
   }
   for (const t of listLayerFiles(ctx, "topics")) {
     const raw = readFileSync(t.abs, "utf-8");
-    items.push(...parseBulletItems(raw, t.rel, "topics", brokenByFile.get(t.rel) ?? new Set(), staleSet));
+    items.push(...collectEntries(raw, t.rel, "topics", brokenByFile.get(t.rel) ?? new Set(), staleSet));
   }
   for (const a of listLayerFiles(ctx, "archive")) {
     const raw = readFileSync(a.abs, "utf-8");
-    items.push(...parseBulletItems(raw, a.rel, "archive", new Set(), new Set()));
+    items.push(...collectEntries(raw, a.rel, "archive", new Set(), new Set()));
   }
 
   const memLower = memRaw.toLowerCase();
@@ -95,6 +133,7 @@ export function generateViewerHtml(ctx, { outPath, maxChars, threshold, maxAgeDa
     generatedAt: new Date().toISOString(),
     root: ctx.root,
     memoryDir: ctx.memoryDir,
+    cliPath: CLI_ABS_PATH,
     audit,
     items,
     inbox: inboxView,
@@ -127,7 +166,7 @@ export function generateViewerHtml(ctx, { outPath, maxChars, threshold, maxAgeDa
   button { cursor:pointer; }
   button:hover { border-color:var(--accent); }
   .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px 14px; margin-bottom:10px; }
-  .meta { display:flex; flex-wrap:wrap; gap:6px; font-size:12px; color:var(--muted); margin-bottom:6px; }
+  .meta { display:flex; flex-wrap:wrap; gap:6px; font-size:12px; color:var(--muted); margin-bottom:6px; align-items:center; }
   .tag { padding:1px 7px; border-radius:99px; border:1px solid var(--border); font-size:11px; }
   .tag.ok { color:var(--ok); border-color:var(--ok); }
   .tag.warn { color:var(--warn); border-color:var(--warn); }
@@ -168,11 +207,15 @@ export function generateViewerHtml(ctx, { outPath, maxChars, threshold, maxAgeDa
       <option value="all">全部健康态</option>
       <option value="issues">仅告警（断径/过时/重复）</option>
     </select>
+    <select id="cmd-shell" title="复制指令的目标 Shell">
+      <option value="bash">指令格式：Bash</option>
+      <option value="pwsh">指令格式：PowerShell</option>
+    </select>
   </div>
   <div id="list"></div>
 
-  <details>
-    <summary>一键生成 CLI 指令（新增候选 / 软删归档，走标准审计通道）</summary>
+  <details open>
+    <summary>一键生成 CLI 指令（使用真实绝对路径与单引号安全跳脱，不绕过审计）</summary>
     <div class="row">
       <select id="cmd-type">
         <option value="pitfall">pitfall</option>
@@ -182,7 +225,7 @@ export function generateViewerHtml(ctx, { outPath, maxChars, threshold, maxAgeDa
         <option value="pointer">pointer</option>
       </select>
       <select id="cmd-conf">
-        <option value="">confidence（默认 high）</option>
+        <option value="">confidence（可选，不填则不写入）</option>
         <option value="high">high</option>
         <option value="medium">medium</option>
         <option value="low">low</option>
@@ -203,6 +246,11 @@ export function generateViewerHtml(ctx, { outPath, maxChars, threshold, maxAgeDa
 <script>
 const DATA = JSON.parse(document.getElementById("memory-data").textContent);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+const quoteArg = (val, sh) => {
+  const s = String(val ?? "");
+  return sh === "pwsh" ? "'" + s.replace(/'/g, "''").replace(/"/g, '\\\\"') + "'" : "'" + s.replace(/'/g, "'\\\\''") + "'";
+};
+const normPath = (p, sh) => sh === "bash" ? String(p).replace(/\\\\/g, "/") : String(p);
 const hi = (text, terms) => {
   let out = esc(text);
   for (const t of terms) {
@@ -229,12 +277,42 @@ document.getElementById("dashboard").innerHTML = [
 const allRows = [
   ...DATA.items,
   ...DATA.inbox.map((r) => ({
-    id: r.id, layer: "inbox", file: r.file, line: 0, section: "待蒸馏候选",
-    type: r.type, date: (r.ts || "").slice(0, 10), text: r.fact,
+    id: r.id, layer: "inbox", file: r.file, line: 0, endLine: 0, section: "待蒸馏候选",
+    type: r.type, date: (r.ts || "").slice(0, 10), text: r.fact, firstLine: r.fact,
     evidence: r.evidence, files: r.files, confidence: r.confidence, supersedes: r.supersedes,
     brokenPaths: [], stale: false, overlap: r.overlap,
   })),
 ];
+
+function buildArchiveCmd(from, match) {
+  const sh = document.getElementById("cmd-shell").value;
+  return [
+    "node", quoteArg(normPath(DATA.cliPath, sh), sh), "archive",
+    "--cwd", quoteArg(normPath(DATA.root, sh), sh),
+    "--from", quoteArg(from, sh),
+    "--match", quoteArg(match, sh),
+    "--reason", quoteArg("请填写淘汰或取代原因", sh),
+  ].join(" ");
+}
+
+function buildAddCmd() {
+  const sh = document.getElementById("cmd-shell").value;
+  const t = document.getElementById("cmd-type").value;
+  const f = document.getElementById("cmd-fact").value.trim() || "请填写事实一句话";
+  const ev = document.getElementById("cmd-ev").value.trim();
+  const sup = document.getElementById("cmd-sup").value.trim();
+  const conf = document.getElementById("cmd-conf").value;
+  const parts = [
+    "node", quoteArg(normPath(DATA.cliPath, sh), sh), "add",
+    "--cwd", quoteArg(normPath(DATA.root, sh), sh),
+    "--type", quoteArg(t, sh),
+    "--fact", quoteArg(f, sh),
+  ];
+  if (ev) parts.push("--evidence", quoteArg(ev, sh));
+  if (sup) parts.push("--supersedes", quoteArg(sup, sh));
+  if (conf) parts.push("--confidence", quoteArg(conf, sh));
+  return parts.join(" ");
+}
 
 function render() {
   const q = document.getElementById("q").value.trim();
@@ -268,40 +346,28 @@ function render() {
       r.stale ? '<span class="tag warn">超期未复核</span>' : '',
       r.overlap ? '<span class="tag warn">疑似与 MEMORY 重复</span>' : '',
     ].filter(Boolean).join(" ");
-    const loc = esc(r.file) + (r.line ? ":" + r.line : "") + " · " + esc(r.section);
+    const lineRange = r.line ? (r.endLine && r.endLine > r.line ? ":" + r.line + "-" + r.endLine : ":" + r.line) : "";
+    const loc = esc(r.file) + lineRange + " · " + esc(r.section);
     const extra = [
       r.evidence ? "evidence: " + r.evidence : "",
       r.files && r.files.length ? "files: " + r.files.join(", ") : "",
     ].filter(Boolean).join(" | ");
     const archBtn = (r.layer === "memory" || r.layer === "topics")
-      ? '<button type="button" data-match="' + esc(r.text.slice(0, 32)) + '" data-from="' + esc(r.file) + '" class="copy-arch">复制归档指令</button>'
+      ? '<button type="button" data-match="' + esc((r.firstLine || r.text).slice(0, 32)) + '" data-from="' + esc(r.file) + '" class="copy-arch">复制归档指令</button>'
       : '';
     return '<div class="card"><div class="meta">' + tags + '<span>' + loc + '</span>' + archBtn + '</div><div class="body">' + hi(r.text, terms) + '</div>' + (extra ? '<div class="meta" style="margin-top:6px">' + esc(extra) + '</div>' : '') + '</div>';
   }).join("");
   el.querySelectorAll(".copy-arch").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const cmd = 'node "$ML" archive --from ' + JSON.stringify(btn.dataset.from) + ' --match ' + JSON.stringify(btn.dataset.match) + ' --reason "请填写淘汰或取代原因"';
+      const cmd = buildArchiveCmd(btn.dataset.from, btn.dataset.match);
       document.getElementById("cmd-preview").textContent = cmd;
       if (navigator.clipboard) navigator.clipboard.writeText(cmd).catch(() => {});
     });
   });
 }
 
-function buildAddCmd() {
-  const t = document.getElementById("cmd-type").value;
-  const f = document.getElementById("cmd-fact").value.trim() || "请填写事实一句话";
-  const ev = document.getElementById("cmd-ev").value.trim();
-  const sup = document.getElementById("cmd-sup").value.trim();
-  const conf = document.getElementById("cmd-conf").value;
-  const parts = ['node "$ML" add', '--type', t, '--fact', JSON.stringify(f)];
-  if (ev) parts.push('--evidence', JSON.stringify(ev));
-  if (sup) parts.push('--supersedes', JSON.stringify(sup));
-  if (conf) parts.push('--confidence', conf);
-  return parts.join(" ");
-}
-
 ["q","layer","type","health"].forEach((id) => document.getElementById(id).addEventListener("input", render));
-["cmd-type","cmd-conf","cmd-ev","cmd-sup","cmd-fact"].forEach((id) => {
+["cmd-shell","cmd-type","cmd-conf","cmd-ev","cmd-sup","cmd-fact"].forEach((id) => {
   document.getElementById(id).addEventListener("input", () => {
     document.getElementById("cmd-preview").textContent = buildAddCmd();
   });

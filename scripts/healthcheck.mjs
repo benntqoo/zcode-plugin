@@ -221,17 +221,20 @@ function checkBudget() {
       hardFails++;
       console.log(`  ❌ exit ${r.status}（越线项见其输出）`);
     }
-    checkMemoryAudit();
     return;
   }
   console.log("  ⏭️ 本机没有 python 解释器，跳过");
-  checkMemoryAudit();
 }
 
-function checkMemoryAudit() {
+/** 独立记忆审计（WARN-only，不阻挡）：CI 与未装 doc-protocol 的机器同样执行。 */
+export function checkMemoryAudit(root = ROOT) {
+  head("M] memory-loop 审计（体量 / 断径 / 积压；WARN 不阻挡）");
   try {
-    const ctx = resolveProject(ROOT);
-    if (ctx.isHome) return;
+    const ctx = resolveProject(root);
+    if (ctx.isHome) {
+      console.log("  ⏭️ cwd 解析到 home，跳过");
+      return { skipped: true };
+    }
     const a = auditMemory(ctx);
     const pct = Math.round(a.memory.usageRatio * 100);
     if (a.warnings.length === 0) {
@@ -240,8 +243,10 @@ function checkMemoryAudit() {
       console.log(`  ⚠️ memory-loop 审计（WARN，不阻挡）：MEMORY.md ${a.memory.chars}/${a.memory.maxChars} (${pct}%)`);
       for (const w of a.warnings) console.log(`       ⚠️ ${w}`);
     }
+    return a;
   } catch (e) {
     console.log(`  ⚠️ memory-loop 审计跳过：${String(e?.message ?? e)}`);
+    return { error: String(e?.message ?? e) };
   }
 }
 
@@ -476,6 +481,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   checkCache();
   checkAudit();
   checkBudget();
+  checkMemoryAudit();
   checkTelemetry();
   checkSkillDrift();
   checkRegression();

@@ -137,11 +137,16 @@ const VALUE_FLAGS = new Set([
 
 function parseArgs(argv) {
   const out = { positional: [], files: [] };
+  let afterDashDash = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (VALUE_FLAGS.has(a)) out[a.slice(2)] = argv[++i];
-    else if (a === "--file") out.files.push(argv[++i]);
-    else if (typeof a === "string" && a.startsWith("--")) out[a.slice(2)] = true;
+    if (!afterDashDash && a === "--") {
+      afterDashDash = true;
+      continue;
+    }
+    if (!afterDashDash && VALUE_FLAGS.has(a)) out[a.slice(2)] = argv[++i];
+    else if (!afterDashDash && a === "--file") out.files.push(argv[++i]);
+    else if (!afterDashDash && typeof a === "string" && a.startsWith("--")) out[a.slice(2)] = true;
     else out.positional.push(a);
   }
   return out;
