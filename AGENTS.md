@@ -28,8 +28,9 @@ ZCode 本地插件市场仓库：`plugins/` 下每个子目录是一个可安装
   是否动了钩子协议或扫描范围（钩子预过滤的否认表不得与上游 `ALLOWED_EXTS` 相交；名单上的类型项目可经
   `detector.extensions` 声明，wrapper 放行前先查它——引擎的实测语义在 `tests/impeccable-declared-ext.test.mjs` 文件头）。
 - **`skills/` 里的上游 skill 零改动**（`mattpocock/skills` 与 `Cocoon-AI/architecture-diagram-generator` 两上游）。来源、许可与哈希清单在
-  `docs/upstream/<upstream>/`，由 `tests/vendored-skills.test.mjs` 守文件哈希与「对没搬 skill 的引用清单」：
-  re-vendor 后那条清单红了，先决定搬不搬被引用的 skill，再改测试里的已知清单与来源说明（2026-12-01）。
+  `docs/upstream/<upstream>/`，由 `tests/vendored-skills.test.mjs` 守文件集与哈希；其中「对没搬 skill 的引用清单」
+  只守 `mattpocock/skills`（re-vendor 后那条清单红了，先决定搬不搬被引用的 skill，再改测试里的已知清单与来源说明，2026-12-01），
+  `architecture-diagram` 只守文件集与哈希。
 
 ## 几处必须保持一致的东西
 

@@ -1767,3 +1767,16 @@ findings 17→10→3→0；探针用假 session_id，`.mimosa` 无 diag 残留�
 **验证证据**：`node --test tests/*.test.mjs` 原先跳过的 7 条跨侧 Python 测试全转跑通过 + 新增 `architecture-diagram` 零改动守卫；`healthcheck` D 面体量闸恢复 exit 0，F 面 `doc-protocol`、4 份子智能体与 `architecture-diagram` 全绿；`check-md-links` 全可达。
 
 **账本动作**：+3 行（A4/S8 换行符伪红、A5 自研技能缺失静默跳过、S4 短语触发词窗口）；更新第 48 段路由待办备注。
+
+---
+
+## 2026-12-30(第51段)目录 junction 迁移＋清理包 C1/C2 与 D1A/S1/S2 收尾 — 两 IDE 数据迁至 D 盘，双份清理与文档对账完成
+
+**做了什么**：
+
+- **目录 junction 迁移**（两 IDE 已关闭）：将 `C:\Users\Ben\.zcode` 合并 D 盘旧 cache 独有 63 档（含 `skills/` 8 目录与完整 `AGENTS.md`）后整体迁至 `D:\IDE\zcode-cache\.zcode`（32,358 档），旧 cache 改名 `.zcode_old_261230` 保留，建 junction `C:\Users\Ben\.zcode -> D:\IDE\zcode-cache\.zcode`；同法合并 `C:\Users\Ben\.minimax` 与 `D:\IDE\minimax code cache\.minimax`（独有 1,032 档 + 较新 410 档胜出、home 较新 532 档保留，共 2,638 档），旧 cache 改名 `.minimax_old_261230`，建 junction `C:\Users\Ben\.minimax -> D:\IDE\minimax code cache\.minimax`；双 junction 读写探针全过。
+- **清理包与 C1/C2**（`70a4943`）：junction 迁移时由 D 盘旧 cache 带入的 `C:\Users\Ben\.zcode\skills\doc-protocol`（12-04 副本，与 `~/.agents/skills/doc-protocol` 双份）已移入回收桶，保留其余 7 个专属 skill；全局 `~/.zcode/AGENTS.md` 备份 `.bak_261230` 后修旧路径 `D:\Code\zcode-plugin` → `D:\Code\JTStudio\zcode-plugin` 并对齐路由；修 HANDOFF 段 50 标题/快照措辞与 S4 三状态词（C1）；同步 6 处 vendor 来源为两上游（C2）；留存 S6 收尾审查与迁移报告。
+- **体检 F 面红面 12→16 成因**：junction 迁移使 `~/.zcode/skills/` 重新上线可见，其中 4 个 vendored skill（`diagnosing-bugs`、`prototype`、`research`、`wizard`）与 Windows 工作树存在纯 CRLF/LF 差异（同属账本 A4/S8 既有根因），非新增内容漂移。
+- **D1A/S1/S2 与授权推送**：`subagents/AGENTS.md` 与 `subagents/README.md` 同步为 `jtstudio-code-review` 主审写法并与全局 `~/.zcode/AGENTS.md` 路由段逐字一致（D1A）；`CONTRIBUTING.md` 与 `AGENTS.md` 厘清两上游及守卫边界（S1）；更新 `.agents/memory/MEMORY.md` 的本机技能与 junction 事实（S2）；留存本次审查报告并推送 `main`。
+
+**验证证据**：母本与全局路由段逐字一致；`node --test`、`check-md-links`、`check-doc-budget.py` 均通过（`subagents.test.mjs:43` CRLF 为既有项）。

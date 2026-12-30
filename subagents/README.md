@@ -41,7 +41,7 @@ cp subagents/<名字>.md <仓库>/.zcode/agents/          # 项目级：只在�
 定义里的 `description` 已写成触发式，这是第一半；第二半是 [`AGENTS.md`](AGENTS.md)：
 把正文里从 `# 子 agent 派发` 起的整段复制进你的 `~/.zcode/AGENTS.md`（用户级，所有项目生效）
 或某个仓库根的 `AGENTS.md`（只该项目生效）。改动先落这个母本文件，再同步到各机器 —— 别两处各改各的。
-片段里提到的 `code-review`、`research` 两个 skill 来自本仓库 `skills/`；没装它们片段也能用，
+片段里提到的 `jtstudio-code-review`、`research` 两个 skill 来自本仓库 `skills/`；没装它们片段也能用，
 触发词的后半句（「审这段 diff」「查官方说法」）独立成立。
 
 ## 当前收录
@@ -78,7 +78,7 @@ cp subagents/<名字>.md <仓库>/.zcode/agents/          # 项目级：只在�
 ## 和已装的 skill 怎么配合
 
 - **`jtstudio-code-review`（主审裁决）与两轴评审子智能体（辅助）**：`standards-reviewer` 与 `spec-reviewer` 定位为**双轴辅助**（分别聚焦规范/坏味道轴与需求规格轴的平行排查），而 `jtstudio-code-review`（见 [`skills/jtstudio-code-review/SKILL.md`](../skills/jtstudio-code-review/SKILL.md)）是**主审裁决**——证据标准（测试重跑、产物量测、声明核对）、严重度分级（阻挡／应修／建议／观察）与最终并入结论一律以主审为准。
-- **`code-review`** 的第 4 步是「并行派两个子 agent，并把坏味道基线贴进提示词」。有了命名 agent，基线已经在它的定义里。
+- **上游 `code-review`（可选替代，非默认）**：若选用上游 `code-review`（而非默认的 `jtstudio-code-review`），其第 4 步是「并行派两个子 agent，并把坏味道基线贴进提示词」。有了命名 agent，基线已经在它的定义里。
   skill 原文（上游，零改动）没写类型，派不派命名的由主 agent 当场决定；要指定就说「派 `standards-reviewer` 和
   `spec-reviewer` 审 X」，基线重复贴一遍无害。（JTStudio 流程已改用 `jtstudio-code-review`，不装上游 `code-review`。）
 - **`research`** 的正文是「派一个后台 agent」，有了 `researcher` 就点名用它。

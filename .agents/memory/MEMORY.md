@@ -18,8 +18,7 @@
 - **几个会挂人的坑**（2026-11-30 实测）：本机的 `rm` / `mv` 被 shim，非交互执行下会间歇性挂住，删文件、改名走
   node 的 `rmSync` / `renameSync`。别对 `~/.zcode` 全盘 `find`（很大，两分钟跑不完），要查的都在已知路径下。
   清理临时文件别碰 `$TEMP/zcode-bash-*`：那是 ZCode Bash 工具放本会话命令输出的目录。
-- **本机技能只装在 `~/.agents/skills/`**（用户 2026-12-01 把 `~/.zcode/skills/` 清空并入，后者是空目录）：查
-  「用户级遮蔽项目级」盯前者。子智能体的用户级目录只有 `~/.zcode/agents/`，写法与装法见 `subagents/README.md`。
+- **本机技能分布与 `~/.zcode` junction**（2026-12-30 迁移更新）：`~/.zcode` 已为 junction 指向 `D:\IDE\zcode-cache\.zcode`（`~/.minimax` 亦为 junction 指向 `D:\IDE\minimax code cache\.minimax`）。跨 agent 共享技能装在 `~/.agents/skills/`；`~/.zcode/skills/` 另保留 7 个 ZCode 专属技能（`agent-reach`、`diagnosing-bugs`、`karpathy-skill`、`prototype`、`research`、`ui-ux-pro-max`、`wizard`，原重复的 `doc-protocol` 已移入回收桶）。查「用户级遮蔽项目级」需同时留意两处。子智能体的用户级目录只有 `~/.zcode/agents/`，写法与装法见 `subagents/README.md`。
 - **用户级钩子在 `~/.zcode/hooks/`**：不属于本市场的四个插件；不是 git 仓库，别处也没有源文件，只此一份，
   要改只能就地改。开场注入里「[session-context] 仓库状态」那段就是它写的。
 - **Mimosa 提交门禁的提示是结构性的，别再当 bug 修**（2026-12-03 实证）：门禁无 findings 时回落

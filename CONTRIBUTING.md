@@ -84,8 +84,8 @@ zcode-plugin/                          ← 市场源根目录
 用 `node plugins/skill-forge/scripts/skill-budget.mjs --cost <目录,…> --as <插件名>` 估。二是上游靠哪些字段控制行为：
 `disable-model-invocation: true`（只能人调）ZCode 不认，靠它约束的 skill 直接搬会变成模型可自动触发 ——
 这类改写成项目级命令。**纯 skill 的上游集放 `skills/`，不做插件**：手动复制即可用，不绑定 ZCode，也没有 bump 与镜像时序；
-需要钩子或命令的才做成插件。完整做法见项目技能 `.zcode/skills/upstream-skill-port`，实例是 `skills/` 下那 11 条
-（说明在 `docs/upstream/mattpocock-skills/README.md`）。
+需要钩子或命令的才做成插件。完整做法见项目技能 `.zcode/skills/upstream-skill-port`，实例之一见
+`docs/upstream/`（如 `docs/upstream/mattpocock-skills/README.md`、`docs/upstream/architecture-diagram-generator/README.md`）。
 
 ## 移除一个插件
 
