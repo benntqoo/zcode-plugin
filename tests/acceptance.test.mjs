@@ -13,6 +13,7 @@ import {
   hasUnconditionalPreToolUse,
   installedStateTests,
   mcpTransient,
+  parseNodeTestCounts,
   pickSession,
   pluginResolutions,
   reconcile,
@@ -131,6 +132,22 @@ test("installedStateTests：只挑把 import.meta.url 直接传给 pluginFile �
   assert.ok(names.includes("guard-per-field.test.mjs"), names.join(", "));
   assert.equal(names.includes("acceptance.test.mjs"), false, "本文件只单测那个函数，不 spawn 插件入口");
   assert.equal(names.includes("guard.test.mjs"), false, "纯函数级的测试直接 import 仓库源");
+});
+
+test("parseNodeTestCounts：同时解析 TAP 与 Node 24 spec 汇总输出", () => {
+  assert.deepEqual(
+    parseNodeTestCounts("1..47\n# tests 47\n# pass 47\n# fail 0\n"),
+    { pass: "47", fail: "0" },
+  );
+  assert.deepEqual(
+    parseNodeTestCounts("ℹ tests 170\nℹ pass 169\nℹ fail 1\n"),
+    { pass: "169", fail: "1" },
+  );
+  assert.deepEqual(
+    parseNodeTestCounts("\x1b[34mℹ pass 12\x1b[39m\n\x1b[34mℹ fail 0\x1b[39m\n"),
+    { pass: "12", fail: "0" },
+  );
+  assert.deepEqual(parseNodeTestCounts(""), { pass: undefined, fail: undefined });
 });
 
 // ---- tests/support/plugin-file.mjs ----

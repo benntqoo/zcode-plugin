@@ -304,6 +304,14 @@ export function installedStateTests(testDir = join(ROOT, "tests")) {
     .map((f) => join(testDir, f));
 }
 
+/** 解析 node --test 汇总计数（兼容 TAP `# pass N` 与 Node 24 默认 spec `ℹ pass N`）。 */
+export function parseNodeTestCounts(out) {
+  const clean = String(out ?? "").replace(/\x1b\[[0-9;]*m/g, "");
+  const pass = /^(?:#|ℹ)\s*pass\s+(\d+)\s*$/m.exec(clean)?.[1];
+  const fail = /^(?:#|ℹ)\s*fail\s+(\d+)\s*$/m.exec(clean)?.[1];
+  return { pass, fail };
+}
+
 function checkInstalledBehavior(manifest) {
   head("C] 安装态行为回归（按路径 spawn 入口的测试，带着 ACCEPT_INSTALLED=1 再跑一遍）");
   const files = installedStateTests();
@@ -312,19 +320,20 @@ function checkInstalledBehavior(manifest) {
     return;
   }
   console.log(`  ${files.map(show).join("  ")}`);
-  const r = spawnSync(process.execPath, ["--test", ...files], {
+  const r = spawnSync(process.execPath, ["--test", "--test-reporter=tap", ...files], {
     encoding: "utf-8",
     // --manifest 指了一份别的清单时，子进程里的测试也得跟着看那一份
     env: { ...process.env, ACCEPT_INSTALLED: "1", ...(manifest ? { ACCEPT_INSTALLED_MANIFEST: manifest } : {}) },
   });
   const out = (r.stdout ?? "") + (r.stderr ?? "");
-  const pass = /^# pass (\d+)/m.exec(out)?.[1];
-  const failed = /^# fail (\d+)/m.exec(out)?.[1];
+  const { pass, fail: failed } = parseNodeTestCounts(out);
   if (r.status === 0 && failed === "0") {
     console.log(`  ✅ ${pass} 条全过（跑在激活的安装缓存上）`);
   } else {
     fail(`exit ${r.status}，通过 ${pass ?? "?"} / 失败 ${failed ?? "?"} —— 体检 B 面红时，红的就是安装态缺的行为`);
-    for (const line of out.split("\n")) if (/^not ok|^# (pass|fail)/.test(line)) console.log(`       ${line.trim()}`);
+    for (const line of out.split("\n")) {
+      if (/^not ok|^# (pass|fail)|^✖|^ℹ (pass|fail)/.test(line.trim())) console.log(`       ${line.trim()}`);
+    }
   }
 }
 

@@ -33,6 +33,7 @@ import { fileURLToPath } from "node:url";
 
 import { resolveProject } from "../plugins/memory-loop/hooks/lib/project.mjs";
 import { auditMemory } from "../plugins/memory-loop/hooks/lib/memory-ops.mjs";
+import { parseNodeTestCounts } from "./accept-plugin-update.mjs";
 
 const CI = process.argv.includes("--ci") || !!process.env.CI;
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -427,15 +428,16 @@ function checkRegression() {
   if (files.length === 0) {
     console.log("  ⏭️ tests/ 下没有 *.test.mjs，跳过 node --test");
   } else {
-    const r = spawnSync(process.execPath, ["--test", ...files], { encoding: "utf-8", env });
+    const r = spawnSync(process.execPath, ["--test", "--test-reporter=tap", ...files], { encoding: "utf-8", env });
     const out = (r.stdout ?? "") + (r.stderr ?? "");
-    const pass = /^# pass (\d+)/m.exec(out)?.[1];
-    const fail = /^# fail (\d+)/m.exec(out)?.[1];
+    const { pass, fail } = parseNodeTestCounts(out);
     if (r.status === 0 && fail === "0") console.log(`  ✅ node --test：${pass} 条全过`);
     else {
       hardFails++;
       console.log(`  ❌ node --test：exit ${r.status}，通过 ${pass ?? "?"} / 失败 ${fail ?? "?"}`);
-      for (const line of out.split("\n")) if (/^not ok|^# (pass|fail)/.test(line)) console.log(`       ${line.trim()}`);
+      for (const line of out.split("\n")) {
+        if (/^not ok|^# (pass|fail)|^✖|^ℹ (pass|fail)/.test(line.trim())) console.log(`       ${line.trim()}`);
+      }
     }
   }
 
