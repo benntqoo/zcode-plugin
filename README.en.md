@@ -48,7 +48,7 @@ Requirements: ZCode desktop; hook processes need `node` resolvable on `PATH` —
 
 | Plugin | Version | Kind | One-liner |
 |---|---|---|---|
-| [`skill-forge`](plugins/skill-forge/README.md) | 1.2.2 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
+| [`skill-forge`](plugins/skill-forge/README.md) | 1.2.3 | mechanism · distillation | After multi-step tasks, automatically distill reusable practices into project-level skills — and fix existing skills in passing |
 | [`memory-loop`](plugins/memory-loop/README.md) | 1.2.0 | mechanism · memory | Portable git-tracked memory truth layer across IDEs: close-out candidates → threshold alerts & two-stage distillation into `MEMORY.md`/`topics/` → relevance-ranked injection, zero-dep search, and single-file HTML viewer |
 | [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.15 | mechanism · guardrails | Per-project conventions and tool rules + automatic handoff-ledger index injection at session start (zero config) |
 | [`impeccable`](plugins/impeccable/README.md) | 4.12.5 | capability · design | ZCode adaptation of upstream [pbakaus/impeccable](https://github.com/pbakaus/impeccable): a design vocabulary + AI-slop detector |

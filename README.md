@@ -48,7 +48,7 @@
 
 | 插件 | 版本 | 类型 | 一句话 |
 |---|---|---|---|
-| [`skill-forge`](plugins/skill-forge/README.md) | 1.2.2 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
+| [`skill-forge`](plugins/skill-forge/README.md) | 1.2.3 | 机制 · 经验沉淀 | 多步任务后自动把可复用做法沉淀成 skill，并在使用中顺手修正已有 skill |
 | [`memory-loop`](plugins/memory-loop/README.md) | 1.2.0 | 机制 · 记忆闭环 | 跨 IDE 可便携记忆真值层（随 git）：收尾写候选 → 门槛预警＋两阶段蒸馏进 `MEMORY.md`/`topics/` → 开场相关性注入，附零依赖检索与单档 HTML 检视器 |
 | [`project-guardrails`](plugins/project-guardrails/README.md) | 1.1.15 | 机制 · 项目护栏 | 项目级约定与工具规则 + 会话开场自动注入待办账本索引（零配置） |
 | [`impeccable`](plugins/impeccable/README.md) | 4.12.5 | 能力 · 设计 | 上游 [pbakaus/impeccable](https://github.com/pbakaus/impeccable) 的 ZCode 适配版：设计词汇表 + AI-slop 检测器 |

@@ -2,7 +2,7 @@
 //
 // 必须从 payload 的 cwd 现算 —— 插件是全局生效的，写死路径必错。
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -296,8 +296,16 @@ async function readStdinText() {
   return raw;
 }
 
-// 仅当「本文件被直接执行」时才跑 CLI；被 import 时不产生副作用。
-if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+function isDirectEntry(argv1, metaUrl) {
+  if (!argv1) return false;
+  const real = (p) => {
+    try { return realpathSync(p); } catch { return resolve(p); }
+  };
+  return real(argv1) === real(fileURLToPath(metaUrl));
+}
+
+// 仅当「本文件被直接执行」时才跑 CLI；被 import 时不产生副作用（两侧取 realpath 以兼容 junction / symlink）。
+if (isDirectEntry(process.argv[1], import.meta.url)) {
   const argv = process.argv.slice(2);
   let stdinText;
   if (argv.includes("--stdin-json")) {

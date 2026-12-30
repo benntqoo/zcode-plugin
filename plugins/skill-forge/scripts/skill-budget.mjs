@@ -18,7 +18,7 @@
 // 只读，不写任何文件。`--lint` 按宿主的规格逐条体检 frontmatter：description 的字符数、顶层键、会不会被丢弃
 // （规则同读自 NodeSkillAdapter）。
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -433,7 +433,15 @@ export function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+function isDirectEntry(argv1, metaUrl) {
+  if (!argv1) return false;
+  const real = (p) => {
+    try { return realpathSync(p); } catch { return resolve(p); }
+  };
+  return real(argv1) === real(fileURLToPath(metaUrl));
+}
+
+if (isDirectEntry(process.argv[1], import.meta.url)) {
   const out = main();
   if (out.error) {
     console.error(out.error);

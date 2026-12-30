@@ -29,6 +29,7 @@ import { checkMemoryAudit } from "../scripts/healthcheck.mjs";
 
 const REPO_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PROJECT_CLI = pluginFile(import.meta.url, "../plugins/memory-loop/hooks/lib/project.mjs");
+const SKILL_BUDGET_CLI = pluginFile(import.meta.url, "../plugins/skill-forge/scripts/skill-budget.mjs");
 
 function withRepo(files, fn) {
   const root = mkdtempSync(join(tmpdir(), "memloop-p0p1-"));
@@ -315,83 +316,167 @@ test("D2 多行条目与 replaced_by：archive 整段移出整段归档（0 孤�
   });
 });
 
-test("R1+R2 出货页面脚本在 Git Bash 真跑：含弯引号/反引号/$()/单双引/--cwd诱饵/双反斜杠/前导斜杠原样零执行且不改别仓", (t) => {
+test("R1+R2+Q1 出货页面脚本在 Git Bash 真跑：前48字含反引号/$()/弯引号、--cwd诱饵、双反斜杠/前导斜杠原样零执行且本仓归对条不改别仓", (t) => {
   const bash = findGitBash();
   if (!bash) {
     t.skip("本机未找到 Git Bash，显式跳过 Bash 实跑");
     return;
   }
   withRepo({ ".agents/memory/MEMORY.md": "<!-- memory-loop -->\n## 受害仓\n- 受害条目 \"x 标记\n" }, (otherRoot) => {
-    const decoyLine = `"x --cwd ${otherRoot.replace(/\\/g, "/")} y it\u2019s \`touch PWN_A1\` $(touch PWN_A2) 诱饵条目`;
+    const cmdEntry = `- $(touch PWN_A1) 触发 \`touch PWN_A2\` it\u2019s 首行前48字\n  第二行延续：应整段归档。`;
+    const decoyEntry = `- "x --cwd ${otherRoot.replace(/\\/g, "/")} y 诱饵条目`;
+    const keepEntry = `- 保留条目：不应被归档`;
     const otherBefore = readFileSync(join(otherRoot, ".agents", "memory", "MEMORY.md"), "utf-8");
-    withRepo({ ".agents/memory/MEMORY.md": `<!-- memory-loop -->\n## 坑\n- ${decoyLine}\n` }, (root, ctx) => {
-      const v = generateViewerHtml(ctx, { cliPath: PROJECT_CLI });
-      const dom = evalViewerInDom(readFileSync(v.file, "utf-8"));
+    const runCwd = mkdtempSync(join(tmpdir(), "memloop-bash-cwd-"));
+    try {
+      withRepo({ ".agents/memory/MEMORY.md": `<!-- memory-loop -->\n## 坑\n${cmdEntry}\n${decoyEntry}\n${keepEntry}\n` }, (root, ctx) => {
+        const v = generateViewerHtml(ctx, { cliPath: PROJECT_CLI });
+        const dom = evalViewerInDom(readFileSync(v.file, "utf-8"));
 
-      const payloads = [
-        `/api/v2 路径 a\\\\b 规则 $(touch PWN_B1) \`touch PWN_B2\` $HOME "双" '单' it\u2019s \u2018弯\u2019 \u201blow\u201b`,
-        `x\u2019; touch PWN_B3; \u2018y --cwd ${otherRoot}`,
-      ];
-      for (const fact of payloads) {
-        const cmd = dom.getAddCmd("bash", { type: "pitfall", fact, evidence: "ev-bash" });
-        assert.doesNotMatch(cmd, /\$ML/);
-        const r = spawnSync(bash, [], { input: `${cmd}\n`, cwd: root, encoding: "utf-8" });
-        assert.equal(r.status, 0, `bash add failed: stdout=${r.stdout} stderr=${r.stderr}`);
-      }
-      for (const f of ["PWN_B1", "PWN_B2", "PWN_B3"]) assert.equal(existsSync(join(root, f)), false, `${f} 被执行`);
-      const savedFacts = listInbox(ctx).map((r) => r.fact);
-      for (const fact of payloads) assert.ok(savedFacts.includes(fact), `Bash 写入失真：${fact}`);
+        const payloads = [
+          `/api/v2 路径 a\\\\b 规则 $(touch PWN_B1) \`touch PWN_B2\` $HOME "双" '单' it\u2019s \u2018弯\u2019 \u201blow\u201b`,
+          `x\u2019; touch PWN_B3; \u2018y --cwd ${otherRoot}`,
+        ];
+        for (const fact of payloads) {
+          const cmd = dom.getAddCmd("bash", { type: "pitfall", fact, evidence: "ev-bash" });
+          assert.doesNotMatch(cmd, /\$ML/);
+          const r = spawnSync(bash, [], { input: `${cmd}\n`, cwd: runCwd, encoding: "utf-8" });
+          assert.equal(r.status, 0, `bash add failed: stdout=${r.stdout} stderr=${r.stderr}`);
+        }
+        for (const f of ["PWN_B1", "PWN_B2", "PWN_B3"]) {
+          assert.equal(existsSync(join(root, f)), false, `root/${f} 被执行`);
+          assert.equal(existsSync(join(runCwd, f)), false, `cwd/${f} 被执行`);
+        }
+        const savedFacts = listInbox(ctx).map((r) => r.fact);
+        for (const fact of payloads) assert.ok(savedFacts.includes(fact), `Bash 写入失真：${fact}`);
 
-      // 出货页面归档按钮真跑，验证不改别仓
-      const archCmd = dom.getArchiveCmd("bash", 0);
-      const ra = spawnSync(bash, [], { input: `${archCmd}\n`, cwd: root, encoding: "utf-8" });
-      assert.equal(ra.status, 0, `bash archive failed: stdout=${ra.stdout} stderr=${ra.stderr}`);
-      assert.equal(existsSync(join(root, "PWN_A1")), false);
-      assert.equal(existsSync(join(root, "PWN_A2")), false);
-      assert.equal(readFileSync(join(otherRoot, ".agents", "memory", "MEMORY.md"), "utf-8"), otherBefore, "别仓被误改！");
-    });
+        // Q1：归档前48字含 $() / 反引号的多行条目 + --cwd 诱饵条目
+        const archCmd0 = dom.getArchiveCmd("bash", 0);
+        const ra0 = spawnSync(bash, [], { input: `${archCmd0}\n`, cwd: runCwd, encoding: "utf-8" });
+        assert.equal(ra0.status, 0, `bash archive[0] failed: stdout=${ra0.stdout} stderr=${ra0.stderr}`);
+        const archCmd1 = dom.getArchiveCmd("bash", 1);
+        const ra1 = spawnSync(bash, [], { input: `${archCmd1}\n`, cwd: runCwd, encoding: "utf-8" });
+        assert.equal(ra1.status, 0, `bash archive[1] failed: stdout=${ra1.stdout} stderr=${ra1.stderr}`);
+
+        for (const f of ["PWN_A1", "PWN_A2"]) {
+          assert.equal(existsSync(join(root, f)), false, `root/${f} 被执行`);
+          assert.equal(existsSync(join(runCwd, f)), false, `cwd/${f} 被执行`);
+        }
+        const activeAfter = readFileSync(join(ctx.memoryDir, "MEMORY.md"), "utf-8");
+        assert.doesNotMatch(activeAfter, /PWN_A1|第二行延续|诱饵条目/);
+        assert.match(activeAfter, /保留条目：不应被归档/);
+        const archDir = join(ctx.memoryDir, "archive");
+        const archText = readdirSync(archDir).map((n) => readFileSync(join(archDir, n), "utf-8")).join("\n");
+        assert.match(archText, /PWN_A1/);
+        assert.match(archText, /第二行延续：应整段归档/);
+        assert.match(archText, /诱饵条目/);
+        assert.equal(readFileSync(join(otherRoot, ".agents", "memory", "MEMORY.md"), "utf-8"), otherBefore, "别仓被误改！");
+      });
+    } finally {
+      rmSync(runCwd, { recursive: true, force: true });
+    }
   });
 });
 
-test("R1+R2 出货页面脚本在 PowerShell 5.1 真跑：含弯引号/反引号/$()/单双引/--cwd诱饵/尾反斜杠原样零执行且不改别仓", (t) => {
+test("R1+R2+Q1 出货页面脚本在 PowerShell 5.1 真跑：前48字含$()/反引号、中文首行归档、--cwd诱饵原样零执行且本仓归对条不改别仓", (t) => {
   if (process.platform !== "win32") {
     t.skip("非 Windows 环境跳过 PowerShell 5.1 实跑");
     return;
   }
   withRepo({ ".agents/memory/MEMORY.md": "<!-- memory-loop -->\n## 受害仓\n- 受害条目 \"x 标记\n" }, (otherRoot) => {
-    const decoyLine = `"x --cwd ${otherRoot} y it\u2019s \`New-Item PWN_PA1\` $(New-Item PWN_PA2) 诱饵条目`;
+    const cmdEntry = `- $(New-Item PWN_PA1) 触发 \`New-Item PWN_PA2\` it\u2019s 首行前48字\n  延续行内容。`;
+    const cnEntry = `- **中文首行条目**：验证 PowerShell 5.1 归档不因非 ASCII 失真（2026-12-30）`;
+    const decoyEntry = `- "x --cwd ${otherRoot} y 诱饵条目`;
+    const keepEntry = `- 保留条目：PowerShell 不应误删`;
     const otherBefore = readFileSync(join(otherRoot, ".agents", "memory", "MEMORY.md"), "utf-8");
-    withRepo({ ".agents/memory/MEMORY.md": `<!-- memory-loop -->\n## 坑\n- ${decoyLine}\n` }, (root, ctx) => {
-      const v = generateViewerHtml(ctx, { cliPath: PROJECT_CLI });
-      const dom = evalViewerInDom(readFileSync(v.file, "utf-8"));
+    const runCwd = mkdtempSync(join(tmpdir(), "memloop-pwsh-cwd-"));
+    try {
+      withRepo({ ".agents/memory/MEMORY.md": `<!-- memory-loop -->\n## 坑\n${cmdEntry}\n${cnEntry}\n${decoyEntry}\n${keepEntry}\n` }, (root, ctx) => {
+        const v = generateViewerHtml(ctx, { cliPath: PROJECT_CLI });
+        const dom = evalViewerInDom(readFileSync(v.file, "utf-8"));
 
-      const payloads = [
-        `K25 it\u2019 $(New-Item PWN_P25) \u2018rest`,
-        `K26 x\u2019; New-Item PWN_P26; \u2018y`,
-        `K06 路径 C:\\dir\\ 尾反斜杠\\ 与 "dq" 'sq' \u201blow\u201b $env:USERNAME`,
-      ];
-      for (const fact of payloads) {
-        const cmd = dom.getAddCmd("pwsh", { type: "fact", fact, evidence: "ev-pwsh" });
-        const r = runPwsh(cmd, root);
-        assert.equal(r.status, 0, `pwsh add failed: ${r.stderr}`);
-      }
-      for (const f of ["PWN_P25", "PWN_P26"]) assert.equal(existsSync(join(root, f)), false, `${f} 被执行`);
-      const saved = listInbox(ctx);
-      for (const fact of payloads) {
-        const hit = saved.find((r) => r.fact === fact);
-        assert.ok(hit, `PowerShell 写入失真：${fact}`);
-        assert.equal(hit.evidence, "ev-pwsh");
-      }
+        const payloads = [
+          `K25 it\u2019 $(New-Item PWN_P25) \`New-Item PWN_P25b\` \u2018rest`,
+          `K26 x\u2019; New-Item PWN_P26; \u2018y --cwd ${otherRoot}`,
+          `K06 路径 C:\\dir\\ 尾反斜杠\\ 与 "dq" 'sq' \u201blow\u201b $env:USERNAME`,
+        ];
+        for (const fact of payloads) {
+          const cmd = dom.getAddCmd("pwsh", { type: "fact", fact, evidence: "ev-pwsh" });
+          const r = runPwsh(cmd, runCwd);
+          assert.equal(r.status, 0, `pwsh add failed: stdout=${r.stdout} stderr=${r.stderr}`);
+        }
+        for (const f of ["PWN_P25", "PWN_P25b", "PWN_P26"]) {
+          assert.equal(existsSync(join(root, f)), false, `root/${f} 被执行`);
+          assert.equal(existsSync(join(runCwd, f)), false, `cwd/${f} 被执行`);
+        }
+        const saved = listInbox(ctx);
+        for (const fact of payloads) {
+          const hit = saved.find((r) => r.fact === fact);
+          assert.ok(hit, `PowerShell 写入失真：${fact}`);
+          assert.equal(hit.evidence, "ev-pwsh");
+        }
 
-      // 出货页面归档按钮在 PowerShell 真跑，验证诱饵不改别仓
-      const archCmd = dom.getArchiveCmd("pwsh", 0);
-      const ra = runPwsh(archCmd, root);
-      assert.equal(ra.status, 0, `pwsh archive failed: ${ra.stderr}`);
-      assert.equal(existsSync(join(root, "PWN_PA1")), false);
-      assert.equal(existsSync(join(root, "PWN_PA2")), false);
-      assert.equal(readFileSync(join(otherRoot, ".agents", "memory", "MEMORY.md"), "utf-8"), otherBefore, "别仓被误改！");
-    });
+        // Q1：归档前48字含 $()/反引号、中文首行条目、--cwd 诱饵条目
+        for (const idx of [0, 1, 2]) {
+          const archCmd = dom.getArchiveCmd("pwsh", idx);
+          const ra = runPwsh(archCmd, runCwd);
+          assert.equal(ra.status, 0, `pwsh archive[${idx}] failed: stdout=${ra.stdout} stderr=${ra.stderr}`);
+        }
+        for (const f of ["PWN_PA1", "PWN_PA2"]) {
+          assert.equal(existsSync(join(root, f)), false, `root/${f} 被执行`);
+          assert.equal(existsSync(join(runCwd, f)), false, `cwd/${f} 被执行`);
+        }
+        const activeAfter = readFileSync(join(ctx.memoryDir, "MEMORY.md"), "utf-8");
+        assert.doesNotMatch(activeAfter, /PWN_PA1|延续行内容|中文首行条目|诱饵条目/);
+        assert.match(activeAfter, /保留条目：PowerShell 不应误删/);
+        const archDir = join(ctx.memoryDir, "archive");
+        const archText = readdirSync(archDir).map((n) => readFileSync(join(archDir, n), "utf-8")).join("\n");
+        assert.match(archText, /PWN_PA1/);
+        assert.match(archText, /延续行内容/);
+        assert.match(archText, /中文首行条目/);
+        assert.match(archText, /诱饵条目/);
+        assert.equal(readFileSync(join(otherRoot, ".agents", "memory", "MEMORY.md"), "utf-8"), otherBefore, "别仓被误改！");
+      });
+    } finally {
+      rmSync(runCwd, { recursive: true, force: true });
+    }
   });
+});
+
+test("P1 经 junction/symlink 调用 CLI 入口：project.mjs status/add 与 skill-budget.mjs 正常输出并落盘", () => {
+  const linkBase = mkdtempSync(join(tmpdir(), "memloop-junc-"));
+  const mlLink = join(linkBase, "ml-lib");
+  const sfLink = join(linkBase, "sf-scripts");
+  try {
+    if (process.platform === "win32") {
+      const r1 = spawnSync("cmd", ["/c", "mklink", "/J", mlLink, dirname(PROJECT_CLI)], { encoding: "utf-8" });
+      assert.equal(r1.status, 0, `mklink mlLink failed: ${r1.stderr}`);
+      const r2 = spawnSync("cmd", ["/c", "mklink", "/J", sfLink, dirname(SKILL_BUDGET_CLI)], { encoding: "utf-8" });
+      assert.equal(r2.status, 0, `mklink sfLink failed: ${r2.stderr}`);
+    } else {
+      spawnSync("ln", ["-s", dirname(PROJECT_CLI), mlLink]);
+      spawnSync("ln", ["-s", dirname(SKILL_BUDGET_CLI), sfLink]);
+    }
+    withRepo({ ".agents/memory/MEMORY.md": "<!-- memory-loop -->\n- 正常\n" }, (root, ctx) => {
+      const st = spawnSync(process.execPath, [join(mlLink, "project.mjs"), "status", "--cwd", root], { encoding: "utf-8" });
+      assert.equal(st.status, 0, `junction status failed: ${st.stderr}`);
+      assert.ok(st.stdout.trim().length > 0, "junction status 不得静默空输出");
+      const stJson = JSON.parse(st.stdout);
+      assert.equal(stJson.memory.exists, true);
+
+      const ad = spawnSync(process.execPath, [join(mlLink, "project.mjs"), "add", "--cwd", root, "--type", "fact", "--fact", "via-junction"], { encoding: "utf-8" });
+      assert.equal(ad.status, 0, `junction add failed: ${ad.stderr}`);
+      assert.equal(JSON.parse(ad.stdout).added, true);
+      assert.equal(listInbox(ctx).length, 1);
+
+      const sb = spawnSync(process.execPath, [join(sfLink, "skill-budget.mjs"), "--json", "--root", root, "--home", root], { encoding: "utf-8" });
+      assert.equal(sb.status, 0, `junction skill-budget failed: ${sb.stderr}`);
+      assert.ok(sb.stdout.trim().length > 0, "junction skill-budget 不得静默空输出");
+      assert.equal(typeof JSON.parse(sb.stdout).total, "number");
+    });
+  } finally {
+    rmSync(linkBase, { recursive: true, force: true });
+  }
 });
 
 test("search、parseArgs 全子命令接线（含 --match-file / --stdin-json）与失败路径", () => {
