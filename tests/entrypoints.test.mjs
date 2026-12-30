@@ -328,8 +328,14 @@ test("⏳ 过期天数：ISO 与 MM-DD 两种写法都认；非法片段不挡�
   past.setDate(past.getDate() - 29);
   const future = new Date(now);
   future.setDate(future.getDate() + 1);
-  // MM-DD 补的是**本年度**：跨年时（今天在 1 月、过去日期在去年 12 月）它落到今年 ⇒ 未到期
+  // MM-DD 补的是**本年度**：
+  //   - 过去日期跨年（今天在 1 月、past 在去年 12 月）→ 补本年度落到年底 ⇒ 未到期；
+  //   - 未来日期跨年（今天是 12-31、future 在明年 1 月）→ 补本年度落到年初 ⇒ 已过期 N 天（平年 364 / 闰年 365）。
   const mdPastIsOverdue = past.getFullYear() === now.getFullYear();
+  const mdFutureOverdueDays =
+    future.getFullYear() !== now.getFullYear()
+      ? Math.floor((now - new Date(now.getFullYear(), future.getMonth(), future.getDate())) / 86400000)
+      : 0;
 
   const root = tmpRepo({
     ".agents/HANDOFF.md": [
@@ -351,7 +357,12 @@ test("⏳ 过期天数：ISO 与 MM-DD 两种写法都认；非法片段不挡�
     assert.match(blocks, /⏳过期 29 天\] 日期是 ISO 写法的冒烟行/); // 年份明确，按它算
     // 回归点：`2026-11-01` 以前先撞上非法的 `26-11` 就判「无日期」
     assert.match(blocks, mdPastIsOverdue ? /⏳过期 29 天\] 日期是 MM-DD 写法的冒烟行/ : /\[⏳\] 日期是 MM-DD 写法的冒烟行/);
-    assert.match(blocks, /\[⏳\] MM-DD 写法但还没到期/);
+    assert.match(
+      blocks,
+      mdFutureOverdueDays > 0
+        ? new RegExp(`⏳过期 ${mdFutureOverdueDays} 天\\] MM-DD 写法但还没到期`)
+        : /\[⏳\] MM-DD 写法但还没到期/,
+    );
     assert.match(blocks, /\[⏳\] ISO 写法但还没到期/);
     assert.match(blocks, /\[⏳\] 只有年月没有具体日/);
     assert.match(blocks, /\[⏳\] 完全没写日期/);
