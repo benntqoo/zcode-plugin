@@ -24,7 +24,7 @@ zcode-plugin/                          ← 市场源根目录
 ├── .zcode/skills/                     项目级技能（从本仓沉淀出的做事方法，入 git）
 ├── .zcode/commands/                   项目级命令（只由人触发的多步流程；入 git，.gitignore 里放行）
 ├── docs/                              analysis（能力缺口分析）/ plans / reviews / upstream（上游来源说明与许可）
-├── scripts/                           audit-plugins（规范审计）/ healthcheck（八面体检）/ accept-plugin-update（插件更新后的验收）/ check-md-links（相对链接）
+├── scripts/                           audit-plugins（规范审计）/ healthcheck（九面体检）/ accept-plugin-update（插件更新后的验收）/ check-md-links（相对链接）
 ├── tests/                             node:test 单元 + 回归；support/ 是测试共用的取入口路径辅助（`pluginFile`）
 ├── .github/workflows/health.yml       CI：push / PR / 每周
 ├── plugins/                           插件源（每目录一个可安装插件）

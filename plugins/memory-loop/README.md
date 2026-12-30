@@ -84,8 +84,8 @@ node <plugin>/hooks/lib/project.mjs write-memory [--content "..."] < MEMORY.md  
 node <plugin>/hooks/lib/project.mjs clear-inbox                              # 蒸馏完成后清空
 node <plugin>/hooks/lib/project.mjs audit [--max-chars N] [--threshold N] [--max-age N] [--stale-days N]  # 断径 / 超限 / 积压 / 长寿未复核
 node <plugin>/hooks/lib/project.mjs search "关键词" [--topic slug] [--path rel] [--include-archive] [--json]  # 零依赖检索（带 --topic 时不扫 archive/；搜 -- 开头词先加 --）
-node <plugin>/hooks/lib/project.mjs archive --match "旧条目" --reason "已迁移" [--from MEMORY.md] [--replaced-by "..."] # 软删归档（整段含缩进延续行移出并归档，永不自动 commit）
-node <plugin>/hooks/lib/project.mjs view [--out path] [--max-chars N] [--threshold N] [--max-age N] [--stale-days N]  # 生成零 CDN 单档 HTML 检视器（默认 .agents/memory/.viewer.html，含仪表板、高亮搜索、筛选与安全单引号 CLI 复制）
+node <plugin>/hooks/lib/project.mjs archive --match "旧条目" --reason "已迁移" [--from MEMORY.md] [--match-file path] [--replaced-by "..."] [--stdin-json] # 软删归档（整段含缩进延续行移出并归档，支持 --stdin-json / --match-file，永不自动 commit）
+node <plugin>/hooks/lib/project.mjs view [--out path] [--max-chars N] [--threshold N] [--max-age N] [--stale-days N]  # 生成零 CDN 单档 HTML 检视器（默认 .agents/memory/.viewer.html，支持 Bash heredoc 与 PowerShell here-string 标准输入 JSON 复制指令，零 shell 字串展开）
 ```
 
 类型：`convention`（口径 / 约定）· `pitfall`（坑，含根因）· `fact`（外部系统与环境事实）·

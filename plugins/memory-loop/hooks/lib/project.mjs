@@ -131,7 +131,7 @@ const SUBCOMMANDS = ["status", "add", "pending", "clear-inbox", "audit", "search
 
 const VALUE_FLAGS = new Set([
   "--type", "--fact", "--evidence", "--cwd", "--supersedes", "--confidence",
-  "--topic", "--path", "--from", "--match", "--reason", "--replaced-by",
+  "--topic", "--path", "--from", "--match", "--match-file", "--reason", "--replaced-by",
   "--out", "--max-chars", "--threshold", "--max-age", "--stale-days", "--content",
 ]);
 
@@ -192,7 +192,7 @@ function statusOf(ctx, opts = {}) {
   };
 }
 
-export function main(argv = process.argv.slice(2)) {
+export function main(argv = process.argv.slice(2), { stdinText } = {}) {
   const a = parseArgs(argv);
   const [sub, ...rest] = a.positional;
   try {
@@ -205,6 +205,18 @@ export function main(argv = process.argv.slice(2)) {
 
     if (sub === "status") return statusOf(ctx, { maxChars, threshold, maxAgeDays });
     if (sub === "add") {
+      if (a["stdin-json"]) {
+        const parsed = parseStdinJsonPayload(stdinText);
+        if (parsed.error) return parsed;
+        return addFact(ctx, {
+          type: parsed.data.type ?? a.type,
+          fact: parsed.data.fact ?? a.fact,
+          evidence: parsed.data.evidence ?? a.evidence,
+          files: parsed.data.files ?? a.files,
+          confidence: parsed.data.confidence ?? a.confidence,
+          supersedes: parsed.data.supersedes ?? a.supersedes,
+        });
+      }
       return addFact(ctx, {
         type: a.type,
         fact: a.fact,
@@ -226,12 +238,22 @@ export function main(argv = process.argv.slice(2)) {
       });
     }
     if (sub === "archive") {
-      return archiveEntry(ctx, {
-        match: a.match,
-        from: a.from || "MEMORY.md",
-        reason: a.reason,
-        replacedBy: a["replaced-by"] || "",
-      });
+      let match = a.match;
+      let from = a.from || "MEMORY.md";
+      let reason = a.reason;
+      let replacedBy = a["replaced-by"] || "";
+      if (a["stdin-json"]) {
+        const parsed = parseStdinJsonPayload(stdinText);
+        if (parsed.error) return parsed;
+        if (parsed.data.match !== undefined) match = parsed.data.match;
+        if (parsed.data.from !== undefined) from = parsed.data.from;
+        if (parsed.data.reason !== undefined) reason = parsed.data.reason;
+        if (parsed.data.replacedBy !== undefined) replacedBy = parsed.data.replacedBy;
+      } else if (a["match-file"]) {
+        if (!existsSync(a["match-file"])) return { error: `找不到 --match-file：${a["match-file"]}` };
+        match = readFileSync(a["match-file"], "utf-8").trim();
+      }
+      return archiveEntry(ctx, { match, from, reason, replacedBy });
     }
     if (sub === "view") {
       return generateViewerHtml(ctx, {
@@ -249,6 +271,20 @@ export function main(argv = process.argv.slice(2)) {
   }
 }
 
+function parseStdinJsonPayload(raw) {
+  const s = String(raw ?? "").trim();
+  if (!s) return { error: "--stdin-json 收到空标准输入" };
+  try {
+    const data = JSON.parse(s);
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      return { error: "--stdin-json 载荷必须是 JSON 对象" };
+    }
+    return { data };
+  } catch (e) {
+    return { error: `--stdin-json 解析失败：${String(e?.message ?? e)}` };
+  }
+}
+
 /** 读标准输入的全部文本。读不到返回空串，不抛错。 */
 async function readStdinText() {
   let raw = "";
@@ -263,9 +299,14 @@ async function readStdinText() {
 // 仅当「本文件被直接执行」时才跑 CLI；被 import 时不产生副作用。
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
   const argv = process.argv.slice(2);
-  if (argv[0] === "add" && !argv.includes("--fact")) argv.push("--fact", await readStdinText());
-  if (argv[0] === "write-memory" && !argv.includes("--content")) argv.push("--content", await readStdinText());
-  const out = main(argv);
+  let stdinText;
+  if (argv.includes("--stdin-json")) {
+    stdinText = await readStdinText();
+  } else {
+    if (argv[0] === "add" && !argv.includes("--fact")) argv.push("--fact", await readStdinText());
+    if (argv[0] === "write-memory" && !argv.includes("--content")) argv.push("--content", await readStdinText());
+  }
+  const out = main(argv, { stdinText });
   if (out.records) {
     for (const r of out.records) console.log(JSON.stringify(r));
   } else if (argv[0] === "search" && !argv.includes("--json") && Array.isArray(out.hits)) {

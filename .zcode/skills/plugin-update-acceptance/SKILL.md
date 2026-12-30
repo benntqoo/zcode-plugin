@@ -15,7 +15,7 @@ metadata:
 
 | 层 | 回答什么 | 怎么做 | 看什么 |
 |---|---|---|---|
-| ① 体检 | 文件对不对 | `node scripts/healthcheck.mjs` | 八面全绿。A 版本三方对账（manifest = marketplace = 激活）、B 安装缓存逐字节。B 绿之后，回归套件跑的仓库源就等于安装态；A 绿 B 红见下节 |
+| ① 体检 | 文件对不对 | `node scripts/healthcheck.mjs` | 九面全绿。A 版本三方对账（manifest = marketplace = 激活）、B 安装缓存逐字节。B 绿之后，回归套件跑的仓库源就等于安装态；A 绿 B 红见下节 |
 | ② ZCode 日志 | 新会话加载的是不是新的、钩子有没有失败 | `node scripts/accept-plugin-update.mjs` 的 B 面 | 插件解析 `diagnosticCount` 为 0、开场上下文 `written`、没有 `hook.run.failed`、每次已完成的工具调用都留下了各钩子的放行行。更新之后还没有会话记录时它标「跳过」—— 新开或恢复一次会话再跑 |
 | ③ 安装态行为 | 各入口在安装态上的行为 | 同一个脚本的 C 面（仓库里按路径 spawn 入口的测试跑在安装缓存上）、D 面（impeccable 两条启动分支与预过滤）；`--workspace <目录>` 顺带看某个仓的开场上下文 | 全绿。B 面红时，C 面红的就是安装态缺的行为 |
 | ④ 真实会话探针 | 宿主 → 钩子 → 宿主这条回路 | 探针与取证法（见下） | 工具结果里的拒绝理由 / 附加上下文 |
@@ -43,7 +43,7 @@ metadata:
 只有 guard 的三条红、其余全绿。`--workspace <目录>` 直接打出安装态钩子对某个真实工作区的开场输出
 （当时 OpenScriptWriter 的那一行还带着「活账本 117 KB(5 死行)」）。
 
-**修法**：再 bump 一次（四处一起动），GUI 里刷新市场后更新；不要手改缓存。复测 = 体检八面全绿 +
+**修法**：再 bump 一次（四处一起动），GUI 里刷新市场后更新；不要手改缓存。复测 = 体检九面全绿 +
 `node scripts/accept-plugin-update.mjs` PASS。刷新动作在 `zcode-*.jsonl` 里没有事件，别去 `find ~/.zcode` 找（原因见项目记忆「本机环境」）；窗口内 `bootstrap.app.startup.*` 的时间只作旁证。
 
 **bump 之后又动了插件目录时自查**：看镜像目录里该插件的 `plugin.json` —— 版本还是旧的 = 尚无带新版本号的快照，

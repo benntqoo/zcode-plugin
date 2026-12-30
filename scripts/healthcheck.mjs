@@ -9,6 +9,7 @@
 //   C. 插件规范审计    子进程跑 scripts/audit-plugins.mjs（ERROR 才算失败，WARN 只报）
 //   D. 文档体量闸      子进程跑 doc-protocol 的 check-doc-budget.py（本机装了才跑；
 //                       摘要里的 [未检] 算失败 —— 某项没被校验不等于通过）
+//   M. 记忆审计        memory-loop 审计（体量 / 断径 / 积压；WARN 不阻挡，--ci 与未装 doc-protocol 均跑）
 //   E. 钩子遥测摘要    ~/.zcode/hooks/plugin-telemetry.jsonl（装了遥测才有；只读，不判失败）
 //   F. 分发源↔安装态    skills/<名> ↔ ~/.agents/skills、~/.zcode/skills 逐字节比对；
 //                       subagents/<名>.md ↔ ~/.zcode/agents/（模型与推理档位两行是本机设置，不比）

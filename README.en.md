@@ -29,7 +29,7 @@ The repository root **is itself a ZCode local plugin marketplace**: add this dir
 - **Bypass the workspace hooks trust gate**: `project-guardrails` runs as a user-level plugin that reads project declarations on their behalf — zero-config ledger index injection at session start, optional tool rules.
 - **Auditable memory and distillation**: `memory-loop` replaces noisy auto-capture with explicit close-out fact candidates distilled into `MEMORY.md`; `skill-forge` turns multi-step lessons into project-level skills or commands.
 - **Upstream design & engineering discipline**: vendors `pbakaus/impeccable` (24 design verbs + 62 deterministic AI-slop rules) and skills from `mattpocock/skills` and `Cocoon-AI/architecture-diagram-generator` (see `docs/upstream/`), plus 4 copy-and-use subagent definitions.
-- **Self-checks and local-only telemetry**: ships an eight-surface healthcheck, unit tests, hook regression suite, and scheduled GitHub Actions; hooks write lightweight telemetry locally with nothing leaving the machine.
+- **Self-checks and local-only telemetry**: ships a nine-surface healthcheck, unit tests, hook regression suite, and scheduled GitHub Actions; hooks write lightweight telemetry locally with nothing leaving the machine.
 
 ---
 
@@ -190,7 +190,7 @@ zcode-plugin/
 
 ```bash
 node --test tests/*.test.mjs       # unit + regression: dead-row parity, python/hook defaults field-by-field, project-root markers across three plugins, memory dir & inbox, telemetry naming and error summaries, hook scripts are all .mjs, fail-open parsing and per-field matching of tool rules, the impeccable hook's pre-scan decisions (including wake-up for extensions the project declares), fail-open guards on hook entry scripts and the telemetry row they leave, documents in doc-budget.json merging by id, the plugin-update acceptance script's log reconciliation and installed-state redirect, the accounting formula (paired quotes included), discovery scope and spec lint of the skill-listing budget estimate, the Stop hook passing on a command-file landing, and the file hashes and dangling-reference inventory of vendored skills, and the spec and drift comparison of the subagent source files
-node scripts/healthcheck.mjs       # eight-surface check: versions / cache bytes / spec audit / doc budget / telemetry / skill & subagent install drift / regression / doc links
+node scripts/healthcheck.mjs       # nine-surface check: versions / cache bytes / spec audit / doc budget / memory audit / telemetry / skill & subagent install drift / regression / doc links
 node scripts/healthcheck.mjs --ci  # CI mode (skips surfaces that depend on local install state)
 node scripts/accept-plugin-update.mjs   # acceptance after updating plugins in the GUI: activated manifest / log reconciliation / behavior on the installed cache / impeccable launcher branches (`--workspace <dir>` also prints a repo's opening context)
 bash plugins/project-guardrails/test/entrypoints.test.sh   # hook regression (zero-config injection / threshold parity / negative mutations)

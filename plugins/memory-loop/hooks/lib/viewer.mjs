@@ -1,15 +1,17 @@
 // 生成式单档 HTML 记忆检视器（零外部依赖、零 CDN、离线双击即开、XSS 安全转义）。
 // 默认输出：<memoryDir>/.viewer.html（建议 gitignore，随时可重建）。
-// 複製出的 CLI 指令使用 import.meta.url 解析的真实 project.mjs 绝对路径，
-// 并按所选 shell（Bash / PowerShell）做单引号安全跳脱，绝不把记忆文字当 shell 代码执行。
+// 複製出的 CLI 指令全部采用「标准输入 JSON（--stdin-json）」传输记忆载荷：
+//   - Bash：单引号 heredoc（<<'MEMLOOP_EOF'）
+//   - PowerShell：单引号 here-string（@' ... '@ | node ...）
+// JSON 内额外把所有单/弯引号（' / U+2018 / U+2019 / U+201B）转义为 \uXXXX，
+// 任何反引号、$()、弯引号、双引号、--cwd 诱饵、反斜杠与 / 路径都不走 argv，彻底杜绝注入与 MSYS/PS 改写。
 
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { listInbox } from "./store.mjs";
-import { auditMemory, listLayerFiles, parseMemoryEntries, writeTextAtomic } from "./memory-ops.mjs";
+import { DEFAULT_CLI_PATH, auditMemory, listLayerFiles, parseMemoryEntries, writeTextAtomic } from "./memory-ops.mjs";
 
-export const CLI_ABS_PATH = fileURLToPath(new URL("./project.mjs", import.meta.url));
+export const CLI_ABS_PATH = DEFAULT_CLI_PATH;
 
 /** 将 JSON 安全嵌入 <script type="application/json">，防止 </script> 与 HTML 注入。 */
 export function safeEmbedJson(obj) {
@@ -22,39 +24,53 @@ export function safeEmbedJson(obj) {
 }
 
 /**
- * 针对目标 shell 做严格单引号跳脱：
- * - bash (POSIX sh / Git Bash): 单引号内不展开任何 $() / `` / $VAR / " / \，仅 ' → '\''
- * - pwsh (PowerShell): 单引号内不展开任何 $() / `` / $VAR / " / \，仅 ' → ''
+ * 序列化供 heredoc / here-string 传输的单行 JSON：
+ * 合法 JSON，且将 ' 与 Unicode 弯单引号（U+2018/2019/201B）转为 \uXXXX，
+ * 确保永不触发 PowerShell 弯引号定界、永不出现裸换行。
  */
-export function quoteShellArg(value, shell = "bash") {
-  const s = String(value ?? "");
-  if (shell === "pwsh") return `'${s.replace(/'/g, "''").replace(/"/g, '\\"')}'`;
+export function serializePayloadJson(obj) {
+  return JSON.stringify(obj)
+    .replace(/['\u0080-\uffff]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`);
+}
+
+/** 仅用于已知的绝对文件路径（cliPath / cwd），不用于用户记忆载荷。 */
+export function quotePathArg(pathValue, shell = "bash") {
+  const s = shell === "bash" ? String(pathValue).replace(/\\/g, "/") : String(pathValue);
+  if (shell === "pwsh") return `'${s.replace(/'/g, "''")}'`;
   return `'${s.replace(/'/g, "'\\''")}'`;
 }
 
-/** 构造可直接粘贴执行的 add 指令（纯函数，供检视器与单元测试共用）。 */
+/** 构造通过 --stdin-json 传输载荷的安全指令（Bash heredoc / PowerShell here-string）。 */
+export function buildStdinJsonCommand({ cliPath = CLI_ABS_PATH, cwd, subcommand, payload, shell = "bash" }) {
+  const json = serializePayloadJson(payload);
+  const headParts = ["node", quotePathArg(cliPath, shell), subcommand];
+  if (cwd) headParts.push("--cwd", quotePathArg(cwd, shell));
+  headParts.push("--stdin-json");
+  const head = headParts.join(" ");
+  if (shell === "pwsh") {
+    return `@'\n${json}\n'@ | ${head}`;
+  }
+  return `${head} <<'MEMLOOP_EOF'\n${json}\nMEMLOOP_EOF`;
+}
+
+/** 构造可直接粘贴执行的 add 指令（载荷走 stdin JSON）。 */
 export function buildAddCliCommand({ cliPath = CLI_ABS_PATH, cwd, type = "fact", fact = "", evidence = "", supersedes = "", confidence = "", shell = "bash" } = {}) {
-  const normCli = shell === "bash" ? String(cliPath).replace(/\\/g, "/") : String(cliPath);
-  const args = ["node", quoteShellArg(normCli, shell), "add"];
-  if (cwd) args.push("--cwd", quoteShellArg(shell === "bash" ? String(cwd).replace(/\\/g, "/") : String(cwd), shell));
-  args.push("--type", quoteShellArg(type, shell), "--fact", quoteShellArg(fact, shell));
-  if (evidence) args.push("--evidence", quoteShellArg(evidence, shell));
-  if (supersedes) args.push("--supersedes", quoteShellArg(supersedes, shell));
-  if (confidence) args.push("--confidence", quoteShellArg(confidence, shell));
-  return args.join(" ");
+  const payload = { type, fact };
+  if (evidence) payload.evidence = evidence;
+  if (supersedes) payload.supersedes = supersedes;
+  if (confidence) payload.confidence = confidence;
+  return buildStdinJsonCommand({ cliPath, cwd, subcommand: "add", payload, shell });
 }
 
-/** 构造可直接粘贴执行的 archive 指令（纯函数，供检视器与单元测试共用）。 */
-export function buildArchiveCliCommand({ cliPath = CLI_ABS_PATH, cwd, from = "MEMORY.md", match = "", reason = "请填写淘汰或取代原因", shell = "bash" } = {}) {
-  const normCli = shell === "bash" ? String(cliPath).replace(/\\/g, "/") : String(cliPath);
-  const args = ["node", quoteShellArg(normCli, shell), "archive"];
-  if (cwd) args.push("--cwd", quoteShellArg(shell === "bash" ? String(cwd).replace(/\\/g, "/") : String(cwd), shell));
-  args.push("--from", quoteShellArg(from, shell), "--match", quoteShellArg(match, shell), "--reason", quoteShellArg(reason, shell));
-  return args.join(" ");
+/** 构造可直接粘贴执行的 archive 指令（载荷走 stdin JSON）。 */
+export function buildArchiveCliCommand({ cliPath = CLI_ABS_PATH, cwd, from = "MEMORY.md", match = "", reason = "请填写淘汰或取代原因", replacedBy = "", shell = "bash" } = {}) {
+  const payload = { from, match, reason };
+  if (replacedBy) payload.replacedBy = replacedBy;
+  return buildStdinJsonCommand({ cliPath, cwd, subcommand: "archive", payload, shell });
 }
 
-/** 与排序、archive 共用 parseMemoryEntries，保留完整多行延续内容。 */
-function collectEntries(text, file, layer, brokenSet, staleLineSet) {
+/** 与排序、archive 共用 parseMemoryEntries，保留完整多行延续内容；服务端预计算每条的归档指令。 */
+function collectEntries(text, file, layer, brokenSet, staleLineSet, { root, cliPath }) {
   const parsed = parseMemoryEntries(text, { allowNoHeading: true });
   if (!parsed) return [];
   const items = [];
@@ -73,6 +89,14 @@ function collectEntries(text, file, layer, brokenSet, staleLineSet) {
       else if (/pointer|指针|见\s*`/i.test(body)) type = "pointer";
       const broken = [...brokenSet].filter((r) => body.includes(r));
       const stale = staleLineSet.has(`${file}:${ent.startLine}`);
+      const firstLine = ent.lines[0].replace(/^[-*]\s+/, "").trim();
+      const matchSnippet = firstLine.slice(0, 48);
+      const archiveCmd = (layer === "memory" || layer === "topics")
+        ? {
+            bash: buildArchiveCliCommand({ cliPath, cwd: root, from: file, match: matchSnippet, shell: "bash" }),
+            pwsh: buildArchiveCliCommand({ cliPath, cwd: root, from: file, match: matchSnippet, shell: "pwsh" }),
+          }
+        : null;
       items.push({
         id: `${file}:${ent.startLine}`,
         layer,
@@ -83,9 +107,10 @@ function collectEntries(text, file, layer, brokenSet, staleLineSet) {
         type,
         date: dm ? dm[1] : "",
         text: body,
-        firstLine: ent.lines[0].replace(/^[-*]\s+/, "").trim(),
+        firstLine,
         brokenPaths: broken,
         stale,
+        archiveCmd,
       });
     }
   }
@@ -93,7 +118,7 @@ function collectEntries(text, file, layer, brokenSet, staleLineSet) {
 }
 
 /** 收集全部记忆与审计快照，生成单档 HTML 并原子落盘。 */
-export function generateViewerHtml(ctx, { outPath, maxChars, threshold, maxAgeDays, staleDays } = {}) {
+export function generateViewerHtml(ctx, { outPath, cliPath = CLI_ABS_PATH, maxChars, threshold, maxAgeDays, staleDays } = {}) {
   const audit = auditMemory(ctx, { maxChars, threshold, maxAgeDays, staleDays });
   const inbox = listInbox(ctx);
   const brokenByFile = new Map();
@@ -107,15 +132,15 @@ export function generateViewerHtml(ctx, { outPath, maxChars, threshold, maxAgeDa
   const memFile = join(ctx.memoryDir, "MEMORY.md");
   const memRaw = existsSync(memFile) ? readFileSync(memFile, "utf-8") : "";
   if (memRaw) {
-    items.push(...collectEntries(memRaw, "MEMORY.md", "memory", brokenByFile.get("MEMORY.md") ?? new Set(), staleSet));
+    items.push(...collectEntries(memRaw, "MEMORY.md", "memory", brokenByFile.get("MEMORY.md") ?? new Set(), staleSet, { root: ctx.root, cliPath }));
   }
   for (const t of listLayerFiles(ctx, "topics")) {
     const raw = readFileSync(t.abs, "utf-8");
-    items.push(...collectEntries(raw, t.rel, "topics", brokenByFile.get(t.rel) ?? new Set(), staleSet));
+    items.push(...collectEntries(raw, t.rel, "topics", brokenByFile.get(t.rel) ?? new Set(), staleSet, { root: ctx.root, cliPath }));
   }
   for (const a of listLayerFiles(ctx, "archive")) {
     const raw = readFileSync(a.abs, "utf-8");
-    items.push(...collectEntries(raw, a.rel, "archive", new Set(), new Set()));
+    items.push(...collectEntries(raw, a.rel, "archive", new Set(), new Set(), { root: ctx.root, cliPath }));
   }
 
   const memLower = memRaw.toLowerCase();
@@ -129,11 +154,18 @@ export function generateViewerHtml(ctx, { outPath, maxChars, threshold, maxAgeDa
     };
   });
 
+  // 服务端预先算好 add 命令前缀（避免页面端重复拼路径跳脱）
+  const addHead = {
+    bash: `node ${quotePathArg(cliPath, "bash")} add --cwd ${quotePathArg(ctx.root, "bash")} --stdin-json`,
+    pwsh: `node ${quotePathArg(cliPath, "pwsh")} add --cwd ${quotePathArg(ctx.root, "pwsh")} --stdin-json`,
+  };
+
   const payload = {
     generatedAt: new Date().toISOString(),
     root: ctx.root,
     memoryDir: ctx.memoryDir,
-    cliPath: CLI_ABS_PATH,
+    cliPath,
+    addHead,
     audit,
     items,
     inbox: inboxView,
@@ -208,14 +240,14 @@ export function generateViewerHtml(ctx, { outPath, maxChars, threshold, maxAgeDa
       <option value="issues">仅告警（断径/过时/重复）</option>
     </select>
     <select id="cmd-shell" title="复制指令的目标 Shell">
-      <option value="bash">指令格式：Bash</option>
-      <option value="pwsh">指令格式：PowerShell</option>
+      <option value="bash">指令格式：Bash (heredoc)</option>
+      <option value="pwsh">指令格式：PowerShell (here-string)</option>
     </select>
   </div>
   <div id="list"></div>
 
-  <details open>
-    <summary>一键生成 CLI 指令（使用真实绝对路径与单引号安全跳脱，不绕过审计）</summary>
+  <details>
+    <summary>一键生成 CLI 指令（标准输入 JSON 传输，零 shell 字串展开，不绕过审计）</summary>
     <div class="row">
       <select id="cmd-type">
         <option value="pitfall">pitfall</option>
@@ -246,11 +278,8 @@ export function generateViewerHtml(ctx, { outPath, maxChars, threshold, maxAgeDa
 <script>
 const DATA = JSON.parse(document.getElementById("memory-data").textContent);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
-const quoteArg = (val, sh) => {
-  const s = String(val ?? "");
-  return sh === "pwsh" ? "'" + s.replace(/'/g, "''").replace(/"/g, '\\\\"') + "'" : "'" + s.replace(/'/g, "'\\\\''") + "'";
-};
-const normPath = (p, sh) => sh === "bash" ? String(p).replace(/\\\\/g, "/") : String(p);
+const safeJsonLine = (obj) => JSON.stringify(obj)
+  .replace(/['\\u0080-\\uffff]/g, (ch) => "\\\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
 const hi = (text, terms) => {
   let out = esc(text);
   for (const t of terms) {
@@ -280,38 +309,27 @@ const allRows = [
     id: r.id, layer: "inbox", file: r.file, line: 0, endLine: 0, section: "待蒸馏候选",
     type: r.type, date: (r.ts || "").slice(0, 10), text: r.fact, firstLine: r.fact,
     evidence: r.evidence, files: r.files, confidence: r.confidence, supersedes: r.supersedes,
-    brokenPaths: [], stale: false, overlap: r.overlap,
+    brokenPaths: [], stale: false, overlap: r.overlap, archiveCmd: null,
   })),
 ];
-
-function buildArchiveCmd(from, match) {
-  const sh = document.getElementById("cmd-shell").value;
-  return [
-    "node", quoteArg(normPath(DATA.cliPath, sh), sh), "archive",
-    "--cwd", quoteArg(normPath(DATA.root, sh), sh),
-    "--from", quoteArg(from, sh),
-    "--match", quoteArg(match, sh),
-    "--reason", quoteArg("请填写淘汰或取代原因", sh),
-  ].join(" ");
-}
+const rowById = new Map(allRows.map((r) => [r.id, r]));
 
 function buildAddCmd() {
   const sh = document.getElementById("cmd-shell").value;
-  const t = document.getElementById("cmd-type").value;
-  const f = document.getElementById("cmd-fact").value.trim() || "请填写事实一句话";
+  const payload = {
+    type: document.getElementById("cmd-type").value,
+    fact: document.getElementById("cmd-fact").value.trim() || "请填写事实一句话",
+  };
   const ev = document.getElementById("cmd-ev").value.trim();
   const sup = document.getElementById("cmd-sup").value.trim();
   const conf = document.getElementById("cmd-conf").value;
-  const parts = [
-    "node", quoteArg(normPath(DATA.cliPath, sh), sh), "add",
-    "--cwd", quoteArg(normPath(DATA.root, sh), sh),
-    "--type", quoteArg(t, sh),
-    "--fact", quoteArg(f, sh),
-  ];
-  if (ev) parts.push("--evidence", quoteArg(ev, sh));
-  if (sup) parts.push("--supersedes", quoteArg(sup, sh));
-  if (conf) parts.push("--confidence", quoteArg(conf, sh));
-  return parts.join(" ");
+  if (ev) payload.evidence = ev;
+  if (sup) payload.supersedes = sup;
+  if (conf) payload.confidence = conf;
+  const json = safeJsonLine(payload);
+  const head = DATA.addHead[sh] || DATA.addHead.bash;
+  if (sh === "pwsh") return "@'\\n" + json + "\\n'@ | " + head;
+  return head + " <<'MEMLOOP_EOF'\\n" + json + "\\nMEMLOOP_EOF";
 }
 
 function render() {
@@ -352,14 +370,17 @@ function render() {
       r.evidence ? "evidence: " + r.evidence : "",
       r.files && r.files.length ? "files: " + r.files.join(", ") : "",
     ].filter(Boolean).join(" | ");
-    const archBtn = (r.layer === "memory" || r.layer === "topics")
-      ? '<button type="button" data-match="' + esc((r.firstLine || r.text).slice(0, 32)) + '" data-from="' + esc(r.file) + '" class="copy-arch">复制归档指令</button>'
+    const archBtn = r.archiveCmd
+      ? '<button type="button" data-id="' + esc(r.id) + '" class="copy-arch">复制归档指令</button>'
       : '';
     return '<div class="card"><div class="meta">' + tags + '<span>' + loc + '</span>' + archBtn + '</div><div class="body">' + hi(r.text, terms) + '</div>' + (extra ? '<div class="meta" style="margin-top:6px">' + esc(extra) + '</div>' : '') + '</div>';
   }).join("");
   el.querySelectorAll(".copy-arch").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const cmd = buildArchiveCmd(btn.dataset.from, btn.dataset.match);
+      const sh = document.getElementById("cmd-shell").value;
+      const row = rowById.get(btn.dataset.id);
+      if (!row || !row.archiveCmd) return;
+      const cmd = row.archiveCmd[sh] || row.archiveCmd.bash;
       document.getElementById("cmd-preview").textContent = cmd;
       if (navigator.clipboard) navigator.clipboard.writeText(cmd).catch(() => {});
     });

@@ -29,7 +29,7 @@
 - **绕开工作区 hooks 信任闸**：`project-guardrails` 以用户级插件代读项目声明，零配置自动注入待办账本索引，按需启用工具规则。
 - **可审计的记忆与经验沉淀**：`memory-loop` 摒弃低信噪比自动抓取，改为收尾写事实候选 + 按需蒸馏进 `MEMORY.md`；`skill-forge` 将多步任务经验沉淀成项目级 skill 或命令。
 - **内置上游设计能力与工程纪律**：vendor `pbakaus/impeccable`（24 个设计动词 + 62 条确定性检测规则）与 `mattpocock/skills`、`Cocoon-AI/architecture-diagram-generator` 两上游技能（见 `docs/upstream/`），并附 4 个可直接复制使用的子智能体。
-- **双传感器自检与轻量遥测**：提供 8 面体检脚本、单元测试、钩子回归与 GitHub Actions 定时检查；钩子仅在本地记录轻量遥测，无任何外传上报。
+- **双传感器自检与轻量遥测**：提供 9 面体检脚本、单元测试、钩子回归与 GitHub Actions 定时检查；钩子仅在本地记录轻量遥测，无任何外传上报。
 
 ---
 
@@ -190,7 +190,7 @@ zcode-plugin/
 
 ```bash
 node --test tests/*.test.mjs       # 单元 + 回归：死行判定对齐、python/钩子默认值逐字段相等、三插件项目根标记一致、记忆目录与收件箱、遥测命名与错误摘要、钩子脚本一律 .mjs、工具规则解析的 fail-open 语义与逐字段匹配、impeccable 钩子的预过滤决策（含项目声明扩展名后照常唤醒）、钩子入口的 fail-open 兜底及其遥测留痕、doc-budget.json 的 documents 按 id 合并、插件更新验收脚本的日志对账与安装态重定向、skill 清单用量估算的记账公式（含成对引号）、发现范围与规格体检、Stop 钩子对命令落点的放行、vendored skill 的文件哈希与悬空引用清单、子智能体分发源的规格与漂移比对
-node scripts/healthcheck.mjs       # 八面体检：版本对账 / 安装缓存逐字节 / 规范审计 / 体量闸 / 遥测 / 技能与子智能体安装态 / 回归测试 / 文档链接
+node scripts/healthcheck.mjs       # 九面体检：版本对账 / 安装缓存逐字节 / 规范审计 / 体量闸 / 记忆审计 / 遥测 / 技能与子智能体安装态 / 回归测试 / 文档链接
 node scripts/healthcheck.mjs --ci  # CI 模式（跳过依赖本机安装态的面）
 node scripts/accept-plugin-update.mjs   # 插件 GUI 更新后的验收：激活清单 / 日志对账 / 安装态行为回归 / impeccable 启动分支（`--workspace <目录>` 顺带看某个仓的开场上下文）
 bash plugins/project-guardrails/test/entrypoints.test.sh   # 钩子直调回归（零配置注入 / 阈值合流 / 反向变异）
