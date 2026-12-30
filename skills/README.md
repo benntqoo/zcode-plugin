@@ -63,7 +63,7 @@ skills/<name>/
 | 技能 | 作用 | 文档 |
 |---|---|---|
 | `doc-protocol` | 文档职责路由与进度真值协议 —— **通用原则**（1~8 节）+ **落地层**（9 节），内含 stock-agent 的载体映射、特有裁定与实证全文；含**热/温/冷分层 + 体量预算**与**体量闸脚本** | [doc-protocol/SKILL.md](doc-protocol/SKILL.md) · [check-doc-budget.py](doc-protocol/assets/check-doc-budget.py) |
-| `jtstudio-code-review` | 独立交叉代码审查主审技能（v1.1.0）：以证据驱动核对 diff、实作者声明、测试重跑、产物量测与情境分析，输出繁體中文审查报告（阻挡／应修／建议／观察）与并入裁决；仅审查不改代码、不提交 | [jtstudio-code-review/SKILL.md](jtstudio-code-review/SKILL.md) · [report-template.md](jtstudio-code-review/references/report-template.md) |
+| `jtstudio-code-review` | 独立交叉代码审查主审技能（v1.2.0）：以证据驱动核对 diff、实作者声明、测试重跑、产物量测、情境分析与固定联动检查项（触发链／共享状态／验证层级），输出繁體中文审查报告（阻挡／应修／建议／观察）与并入裁决；仅审查不改代码、不提交 | [jtstudio-code-review/SKILL.md](jtstudio-code-review/SKILL.md) · [report-template.md](jtstudio-code-review/references/report-template.md) · [review-task-template.md](jtstudio-code-review/references/review-task-template.md) |
 
 > 注：本机安装态 `~/.agents/skills/jtstudio-code-review/references/` 另保留 9 份语言审查清单（`css.md`、`golang.md`、`java.md`、`javascript.md`、`kotlin-android.md`、`python.md`、`react-native.md`、`swift-ios.md`、`typescript.md`）。这些语言清单为**本机安装态专有、未入仓，原因授权未明**（来源自已删除的 `code-quality-review`，无版权与授权证据）。体检 F 面报这 9 份「仅安装态有」属已知本机专有差异。
 

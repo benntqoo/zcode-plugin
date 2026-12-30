@@ -207,6 +207,7 @@ Single-user plugins get no bug reports from the outside, so hooks ship **lightwe
 |---|---|
 | Per-plugin install / verify / rollback | `plugins/<name>/README.md` |
 | Contributing: adding plugins/skills, hooks development rules, troubleshooting | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Component linkage map: triggers, shared state, dependencies, and verification tiers | [docs/linkage-map.md](docs/linkage-map.md) |
 | ZCode capability-gap analysis | [docs/analysis/zcode-capability-gaps.md](docs/analysis/zcode-capability-gaps.md) |
 | Subagents: definition files (copy and use), how to write one, verification and troubleshooting | [subagents/README.md](subagents/README.md) |
 | The 11 upstream engineering-discipline skills: source, license and trade-offs | [docs/upstream/mattpocock-skills/README.md](docs/upstream/mattpocock-skills/README.md) |

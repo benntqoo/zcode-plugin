@@ -207,6 +207,7 @@ node scripts/check-md-links.mjs . # Markdown 相对链接（挪动文档后必�
 |---|---|
 | 单个插件的安装 / 验证 / 回滚 | `plugins/<name>/README.md` |
 | 参与贡献：新增插件 / 技能、hooks 开发规矩、排查手册 | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| 组件联动图：插件 / skills / hooks / subagents / commands 触发链与共享状态 | [docs/linkage-map.md](docs/linkage-map.md) |
 | ZCode 能力缺口分析（选题依据） | [docs/analysis/zcode-capability-gaps.md](docs/analysis/zcode-capability-gaps.md) |
 | 子智能体：定义文件（复制即用）、文件写法、验收与排错 | [subagents/README.md](subagents/README.md) |
 | 上游 11 条工程纪律 skill 的来源、许可与取舍 | [docs/upstream/mattpocock-skills/README.md](docs/upstream/mattpocock-skills/README.md) |
