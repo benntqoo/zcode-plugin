@@ -1,6 +1,6 @@
 // installer/core/planner.mjs — 交易式預檢（R2）＋暫存原子切換（R4）＋裝態漂移修復（R5）＋owned-only 卸載。
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import {
   createDirLink,
   formatBackupStamp,
@@ -10,7 +10,7 @@ import {
   resolveInsideBase,
   resolveLinkTarget,
 } from "./fs-ops.mjs";
-import { codePointSort, hashDirectory, hashFileMap, walkRelativeFiles } from "./hash.mjs";
+import { codePointSort, hashDirectory, hashFileMap } from "./hash.mjs";
 import { entryId, readLockfile, removeEntry, upsertEntry, writeLockfile } from "./lockfile.mjs";
 
 export class ConflictError extends Error {
@@ -61,12 +61,37 @@ function stageCopyFiles(act) {
   }
 }
 
-/** 判斷目標目錄是否含有未登記於 prev.ownedFiles 的使用者檔案。 */
+/** N1：不帶任何跳過表（包含 .git / node_modules / .mimosa / __pycache__）列出目錄內全部非目錄條目；不穿透符號連結。 */
+function walkAllEntriesNoSkip(dir, base = dir) {
+  if (!existsSync(dir) || isLink(dir)) return [];
+  const out = [];
+  for (const name of readdirSync(dir).sort(codePointSort)) {
+    const abs = join(dir, name);
+    const st = lstatSync(abs);
+    if (st.isDirectory()) {
+      out.push(...walkAllEntriesNoSkip(abs, base));
+    } else {
+      out.push(relative(base, abs).split(sep).join("/"));
+    }
+  }
+  return out.sort(codePointSort);
+}
+
+/** 判斷目標目錄是否含有未登記於 prevOwned 的使用者檔案（不跳過任何子目錄）。 */
 function hasUnownedFiles(targetPath, prevOwned) {
   if (!existsSync(targetPath) || isLink(targetPath)) return false;
   const ownedSet = new Set(prevOwned ?? []);
-  const current = walkRelativeFiles(targetPath);
+  const current = walkAllEntriesNoSkip(targetPath);
   return current.some((rel) => !ownedSet.has(rel));
+}
+
+/** 檢查 rel 是否與 nextSet 內的檔案路徑碰撞（同路徑、或以其為父路徑）。 */
+function collidesWithPlannedFile(rel, nextSet) {
+  if (nextSet.has(rel)) return true;
+  for (const planned of nextSet) {
+    if (rel.startsWith(`${planned}/`) || planned.startsWith(`${rel}/`)) return true;
+  }
+  return false;
 }
 
 /** 執行單一或多個計畫動作（install / update 共用）。 */
@@ -172,46 +197,42 @@ export function executeActions(actions, { lockPath, sourceRepo, dryRun = false, 
       continue;
     }
 
-    // R4：copy 模式先暫存驗證，再原子切換（若有使用者未登記檔則逐檔原子寫入以保留使用者檔）
+    // R4 + N1：copy 模式先暫存驗證，並把目標目錄內的未登記使用者檔（含 .git / node_modules 與未登記目錄 --force）
+    // 複製進暫存夾，再統一做整目錄原子切換（失敗自動回滾），確保不刪未登記檔且無半新半舊狀態。
     const { stageDir, ownedFiles, renderedSha256 } = stageCopyFiles(act);
-    const keepUnowned = prev && prev.mode === "copy" && hasUnownedFiles(act.targetPath, prev.ownedFiles);
-
-    if (keepUnowned) {
-      try {
+    const bakDir = `${act.targetPath}.bak-${formatBackupStamp()}-${process.pid}`;
+    let movedOld = false;
+    try {
+      if (existsSync(act.targetPath) && !isLink(act.targetPath)) {
+        const prevOwnedSet = new Set(prev?.mode === "copy" ? prev.ownedFiles ?? [] : []);
         const nextSet = new Set(ownedFiles);
-        const stale = (prev.ownedFiles ?? []).filter((f) => !nextSet.has(f));
-        if (stale.length) removeOwnedFiles(act.targetPath, stale);
-        for (const rel of ownedFiles) {
-          const abs = resolveInsideBase(act.targetPath, rel);
-          mkdirSync(dirname(abs), { recursive: true });
-          const srcTmp = resolveInsideBase(stageDir, rel);
-          renameSync(srcTmp, abs);
+        const unowned = walkAllEntriesNoSkip(act.targetPath).filter(
+          (rel) => !prevOwnedSet.has(rel) && !collidesWithPlannedFile(rel, nextSet),
+        );
+        for (const rel of unowned) {
+          const srcAbs = resolveInsideBase(act.targetPath, rel);
+          const dstAbs = resolveInsideBase(stageDir, rel);
+          if (!srcAbs || !dstAbs) continue;
+          mkdirSync(dirname(dstAbs), { recursive: true });
+          cpSync(srcAbs, dstAbs, { verbatimSymlinks: true });
         }
-      } finally {
-        try {
-          rmSync(stageDir, { recursive: true, force: true });
-        } catch {}
       }
-    } else {
-      const bakDir = `${act.targetPath}.bak-${formatBackupStamp()}-${process.pid}`;
-      let movedOld = false;
+
+      if (isLink(act.targetPath)) {
+        removeLinkOnly(act.targetPath);
+      } else if (existsSync(act.targetPath)) {
+        renameSync(act.targetPath, bakDir);
+        movedOld = true;
+      }
+      mkdirSync(dirname(act.targetPath), { recursive: true });
+      renameSync(stageDir, act.targetPath);
+      if (movedOld) rmSync(bakDir, { recursive: true, force: true });
+    } catch (err) {
       try {
-        if (isLink(act.targetPath)) {
-          removeLinkOnly(act.targetPath);
-        } else if (existsSync(act.targetPath)) {
-          renameSync(act.targetPath, bakDir);
-          movedOld = true;
-        }
-        mkdirSync(dirname(act.targetPath), { recursive: true });
-        renameSync(stageDir, act.targetPath);
-        if (movedOld) rmSync(bakDir, { recursive: true, force: true });
-      } catch (err) {
-        try {
-          if (existsSync(stageDir)) rmSync(stageDir, { recursive: true, force: true });
-          if (movedOld && !existsSync(act.targetPath) && existsSync(bakDir)) renameSync(bakDir, act.targetPath);
-        } catch {}
-        throw err;
-      }
+        if (existsSync(stageDir)) rmSync(stageDir, { recursive: true, force: true });
+        if (movedOld && !existsSync(act.targetPath) && existsSync(bakDir)) renameSync(bakDir, act.targetPath);
+      } catch {}
+      throw err;
     }
 
     const entry = {

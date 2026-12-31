@@ -132,7 +132,7 @@ test("config-merge 四道閘（R8+R10）：鍵路徑白名單、備份格式、�
   );
   assert.equal(readFileSync(cfg, "utf-8"), beforeBad);
 
-  // R10 回滾分支實測（M16/M17/M18）：第一次寫前 validate 放行，第二次重讀 .tmp 後 validate 失敗 → 觸發 catch 回滾並清 .tmp
+  // R10 寫後重讀驗證失敗（M18）：第一次寫前 validate 放行，第二次重讀 .tmp 後 validate 失敗 → 保持原檔位元組不變並清除 .tmp
   let validateCalls = 0;
   assert.throws(
     () =>

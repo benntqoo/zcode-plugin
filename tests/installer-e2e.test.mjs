@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { isLink, removeLinkOnly } from "../installer/core/fs-ops.mjs";
+import { createDirLink, isLink, removeLinkOnly } from "../installer/core/fs-ops.mjs";
 import { runCli } from "../scripts/harness.mjs";
 
 const REAL_REPO = fileURLToPath(new URL("..", import.meta.url));
@@ -84,6 +84,7 @@ test("沙箱全鏈（S6+R2+R4+R5+R10）：預檢衝突零孤兒 → install → 
   // 1. update 尚未安裝時回 skipped（M09/M41）
   const updUninstalled = runCliInCopy(["update", ...common], fakeRepo);
   assert.equal(updUninstalled.exitCode, 0);
+  assert.equal(updUninstalled.payload.results.length, 2);
   assert.ok(updUninstalled.payload.results.every((r) => r.status === "skipped"));
 
   // 2. dry-run 不寫檔
@@ -92,16 +93,24 @@ test("沙箱全鏈（S6+R2+R4+R5+R10）：預檢衝突零孤兒 → install → 
   assert.equal(existsSync(fakeLock), false);
   assert.equal(existsSync(mlDir), false);
 
-  // 3. 正式 install + doctor PASS
+  // 3. 正式 install + doctor PASS + 已登記項重跑 install（M48）
   const inst = runCliInCopy(["install", ...common], fakeRepo);
   assert.equal(inst.exitCode, 0);
   LINKS.push(revLink);
   assert.equal(isLink(revLink), true);
   assert.equal(runCliInCopy(["doctor", ...common], fakeRepo).exitCode, 0);
 
+  // M48：已登記項重跑 plain install（不帶 --force）應成功回 updated 而非衝突，且 doctor 仍綠
+  const reinst = runCliInCopy(["install", ...common], fakeRepo);
+  assert.equal(reinst.exitCode, 0);
+  assert.equal(reinst.payload.results.length, 2);
+  assert.ok(reinst.payload.results.every((r) => r.status === "updated"));
+  assert.equal(runCliInCopy(["doctor", ...common], fakeRepo).exitCode, 0);
+
   // 無改動時 plain update 判 unchanged（M03）
   const updNoop = runCliInCopy(["update", ...common], fakeRepo);
   assert.equal(updNoop.exitCode, 0);
+  assert.equal(updNoop.payload.results.length, 2);
   assert.ok(updNoop.payload.results.every((r) => r.status === "unchanged"));
 
   // 4. 實跑已安裝的 Antigravity shim（SessionStart → injectSteps）
@@ -151,19 +160,42 @@ test("沙箱全鏈（S6+R2+R4+R5+R10）：預檢衝突零孤兒 → install → 
   assert.equal(runCliInCopy(["update", ...common], fakeRepo).exitCode, 0);
   assert.equal(existsSync(join(mlDir, "hooks", "lib", "extra-temp.mjs")), true);
 
-  // 刪除源裡的 extra-temp.mjs 並留一個使用者自建檔 → update 應清掉陳舊 owned 檔並保留使用者檔
+  // 刪除源裡的 extra-temp.mjs 並放未登記檔（含跳過表內的 node_modules 與 .git，N1-b）→ update 應清掉陳舊 owned 檔並保留全部未登記檔
   const userNote = join(mlDir, "user-private-note.txt");
+  const nmFile = join(mlDir, "node_modules", "pkg", "index.js");
+  const gitFile = join(mlDir, ".git", "config");
   writeFileSync(userNote, "keep-me");
+  mkdirSync(join(mlDir, "node_modules", "pkg"), { recursive: true });
+  mkdirSync(join(mlDir, ".git"), { recursive: true });
+  writeFileSync(nmFile, "module.exports = 1;\n");
+  writeFileSync(gitFile, "[core]\n");
   rmSync(extraSrc, { force: true });
   assert.equal(runCliInCopy(["update", ...common], fakeRepo).exitCode, 0);
   assert.equal(existsSync(join(mlDir, "hooks", "lib", "extra-temp.mjs")), false, "陳舊 owned 檔應被清除");
   assert.equal(existsSync(userNote), true, "使用者未登記檔應保留");
+  assert.equal(existsSync(nmFile), true, "N1-b：node_modules 內未登記檔不可在 update 時被刪");
+  assert.equal(existsSync(gitFile), true, "N1-b：.git 內未登記檔不可在 update 時被刪");
 
-  // 8. D4 三種壞連結反向分支（缺失 / 漂移 / 懸空，M24-M26）
+  // 8. D4 三種壞連結反向分支（缺失 M26 / 目標漂移 M25 / 懸空 M24）
   removeLinkOnly(revLink);
   const docMissingLink = runCliInCopy(["doctor", ...common], fakeRepo);
   assert.equal(docMissingLink.exitCode, 1);
   assert.ok(docMissingLink.payload.checks.some((c) => c.code === "D4" && c.severity === "FAIL" && c.message.includes("缺失")));
+
+  // M25：連結改指別處（目標漂移）
+  const wrongTarget = join(scratch, "wrong-skill-dir");
+  mkdirSync(wrongTarget, { recursive: true });
+  createDirLink(wrongTarget, revLink);
+  const docDriftedLink = runCliInCopy(["doctor", ...common], fakeRepo);
+  assert.equal(docDriftedLink.exitCode, 1);
+  assert.ok(docDriftedLink.payload.checks.some((c) => c.code === "D4" && c.severity === "FAIL" && c.message.includes("目標漂移")));
+
+  // M24：連結目標被刪（懸空連結）
+  rmSync(wrongTarget, { recursive: true, force: true });
+  const docDanglingLink = runCliInCopy(["doctor", ...common], fakeRepo);
+  assert.equal(docDanglingLink.exitCode, 1);
+  assert.ok(docDanglingLink.payload.checks.some((c) => c.code === "D4" && c.severity === "FAIL" && c.message.includes("懸空")));
+
   // plain update 修回連結
   assert.equal(runCliInCopy(["update", ...common], fakeRepo).exitCode, 0);
   assert.equal(runCliInCopy(["doctor", ...common], fakeRepo).exitCode, 0);
@@ -173,12 +205,18 @@ test("沙箱全鏈（S6+R2+R4+R5+R10）：預檢衝突零孤兒 → install → 
   assert.equal(uninst.exitCode, 0);
   assert.equal(existsSync(join(mlDir, "hooks.json")), false);
   assert.equal(existsSync(userNote), true);
+  assert.equal(existsSync(nmFile), true);
+  assert.equal(existsSync(gitFile), true);
   assert.equal(isLink(revLink), false);
   assert.equal(existsSync(join(fakeRepo, "skills", "jtstudio-code-review", "SKILL.md")), true);
 
-  // 10. 衝突保護 exit 3
+  // 10. 衝突保護 exit 3；加 --force 覆蓋未登記目錄時仍保留未登記使用者檔（N1-a）
   const conflict = runCliInCopy(["install", ...common, "--only", "memory-loop"], fakeRepo);
   assert.equal(conflict.exitCode, 3);
+  const forced = runCliInCopy(["install", ...common, "--only", "memory-loop", "--force"], fakeRepo);
+  assert.equal(forced.exitCode, 0);
+  assert.equal(existsSync(userNote), true, "N1-a：--force 安裝到未登記目錄仍須保留使用者未登記檔");
+  assert.equal(existsSync(nmFile), true, "N1-a：--force 安裝仍須保留 node_modules 未登記檔");
 });
 
 test("R1 copy 模式＋R6 CLI 錯誤碼＋R7 project scope doctor D2", () => {
@@ -200,16 +238,25 @@ test("R1 copy 模式＋R6 CLI 錯誤碼＋R7 project scope doctor D2", () => {
   LINKS.push(jLink);
   assert.equal(isLink(jLink), true);
 
-  // R6：未知組件、取值旗標缺值（含緊接 --dry-run）皆回 exit 2
-  const rUnknownOnly = spawnSync(process.execPath, [HARNESS_CLI, "install", "--only", "no-such-comp", "--json"], { encoding: "utf-8" });
+  // R6 + N2：未知組件、取值旗標缺值皆回 exit 2，且一律隔離 --home/--lock 與 cwd/env，絕不觸碰真實 HOME
+  const isolatedEnv = { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, PLUGIN_TELEMETRY: "off" };
+  const rUnknownOnly = spawnSync(
+    process.execPath,
+    [HARNESS_CLI, "install", "--home", fakeHome, "--lock", fakeLock, "--only", "no-such-comp", "--json"],
+    { cwd: scratch, env: isolatedEnv, encoding: "utf-8" },
+  );
   assert.equal(rUnknownOnly.status, 2);
-  const rMissingVal = spawnSync(process.execPath, [HARNESS_CLI, "install", "--config-root", "--dry-run", "--json"], { encoding: "utf-8" });
+  const rMissingVal = spawnSync(
+    process.execPath,
+    [HARNESS_CLI, "install", "--home", fakeHome, "--lock", fakeLock, "--config-root", "--dry-run", "--json"],
+    { cwd: scratch, env: isolatedEnv, encoding: "utf-8" },
+  );
   assert.equal(rMissingVal.status, 2);
 
-  // R7：project scope 的 install + doctor 必執行 D2
+  // R7：project scope 的 install + doctor 必執行 D2（補 --home 隔離避免讀真實 config.json）
   const projWs = join(scratch, "proj");
   mkdirSync(projWs, { recursive: true });
-  const projArgs = ["--harness", "antigravity", "--scope", "project", "--root", projWs];
+  const projArgs = ["--harness", "antigravity", "--scope", "project", "--root", projWs, "--home", fakeHome];
   assert.equal(runCliInCopy(["install", ...projArgs, "--only", "memory-loop"], fakeRepo).exitCode, 0);
   const docProj = runCliInCopy(["doctor", ...projArgs], fakeRepo);
   assert.equal(docProj.exitCode, 0, JSON.stringify(docProj.payload));
