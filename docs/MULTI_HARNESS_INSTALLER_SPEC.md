@@ -228,8 +228,48 @@ zcode-plugin/
 |---|---|---|
 | **Phase 0（本輪，已完成）** | 調研報告＋本規格書＋待拍板清單 | Owner 審閱並拍板第 九 節全部決策項 |
 | **Phase 1（Antigravity 先行最小切片）** | 實作 `installer/core/`、`scripts/harness.mjs`、`adapters/antigravity.mjs`＋`shims/antigravity-hook.mjs`；先裝 `memory-loop` 1.2.0 + `jtstudio-code-review` 到 Antigravity | ① T1–T3 全綠；② Antigravity 2.43.1 開新會話實測 `SessionStart` `injectSteps` 真實注入成功、`memory-add` 技能可寫 inbox、`uninstall` 乾淨無殘留 |
-| **Phase 2（補齊 ZCode 與 MiniMax）** | 補齊 `adapters/antigravity.mjs`（加入 `project-guardrails`、`skill-forge`、subagents）、實作 `adapters/zcode.mjs` 與 `adapters/minimax.mjs` | ① ZCode `doctor` 與現有 9 面體檢零衝突；② MiniMax 產出 4 包全過 `validate.mjs` + `contract-check.mjs` 並於實機新會話驗收通過 |
+| **Phase 2（補齊 ZCode 與 MiniMax＋三項工程硬要求）** | 補齊 `adapters/antigravity.mjs`（加入 `project-guardrails`、`skill-forge`、subagents）、實作 `adapters/zcode.mjs` 與 `adapters/minimax.mjs`，並落地 §8.1 三項硬要求（宿主運行偵測、`EPERM`/`EBUSY` 逐檔原子熱更新、配置目錄動態識別＋`cwd` 無關 `bin` 入口） | ① ZCode `doctor` 與現有 9 面體檢零衝突；② MiniMax 產出 4 包全過 `validate.mjs` + `contract-check.mjs` 並於實機新會話驗收通過；③ §8.1 三項硬要求全數通過沙箱回歸測試與本機實機驗證（IDE 運行中熱更新免關視窗、任意 `cwd` 呼叫 `bin` 入口一致） |
 | **Phase 3（`minimax-code-plugin` 退役＋擴展三家）** | 滿足調研 §5.2 全部 5 項條件後封存 `minimax-code-plugin`；按需實作 `claude-code`、`cursor`、`codex` adapters | `minimax-code-plugin` 加墓碑 README 指向 `zcode-plugin`；新增 adapters 過 T2/T3 契約測試 |
+
+### 8.1 Phase 2 硬性工程要求（實機驗證沉澱）
+
+以下三項為 Phase 2 必須同時交付的硬性要求（源自 2026-12-31 Phase 1 實機更新遭遇 `Antigravity.exe` 持有目錄監聽句柄觸發 Windows `EPERM`，以及多宿主路徑／跨目錄呼叫需求）：
+
+#### 1. 宿主運行偵測（Host Running Detection）
+
+- **進程與句柄探測（Pre-flight 唯讀）**：
+  - 於 `installer/core/` 新增宿主偵測模組（如 `host-detect.mjs`），各 `HarnessAdapter` 宣告對應的宿主進程特徵（`hostProcesses`，如 Antigravity 的 `Antigravity.exe` / `antigravity`、ZCode 的 `ZCode.exe` / `zcode`、MiniMax Code 對應進程名；支援環境變數／測試替身注入）。
+  - `install`、`update`、`uninstall` 進入寫盤階段前，先跨平台查詢目標 IDE 進程是否正在運行（Windows 採內建 `tasklist` / PowerShell 查詢，POSIX 採 `pgrep` / `ps`，零外部依賴且具逾時保護；查詢失敗時 fail-open 標記為 `unknown`，不得阻斷離線測試），並可對目標插件目錄做句柄占用／可更名預判。
+- **在跑時的明確提示與降級決策**：
+  - 偵測到目標 IDE 正在運行時，**不得靜默失敗或直接拋出裸系統錯誤**，必須在人讀輸出與 `--json`（`hostRunning: { running, processes[], strategy }`）明確告知宿主運行狀態與處置策略：
+    - 若本次動作可安全熱更新（見第 2 項），明確提示「目標 IDE 運行中，將啟用逐檔原子寫入降級模式」並提醒「鉤子／清單變更仍需在 IDE 重開新會話或重啟後生效」；
+    - 若本次動作無法安全熱更新（例如需更動被鎖定的二進位檔、重建被占用的目錄連結或宿主獨佔鎖檔），明確提示使用者先關閉指定 IDE 進程後再重試，並保證原安裝態零損毀。
+  - `doctor` 與 `list` 亦以唯讀 `INFO` 回報各宿主當前運行狀態。
+
+#### 2. `EPERM` / `EBUSY` 降級逐檔原子寫入（免關 IDE 熱更新）
+
+- **觸發條件**：`copy` 模式執行既有的目錄級暫存切換（`renameSync(stageDir, targetPath)`）時，若在 Windows（或受檔鎖影響環境）遭遇 `EPERM` 或 `EBUSY`（典型原因：運行中 IDE 對插件目錄開啟 `fs.watch` 監聽句柄），且前置檢查已通過無衝突驗證（保留 N1 未登記檔保護），自動降級為**逐檔原子寫入（Per-file Atomic Update）**，達成免關 IDE 熱更新。
+- **安全執行步驟**：
+  1. **先驗後寫**：維持既有暫存目錄（`.tmp-<name>-<pid>-<ts>`）完整渲染、JSON 語法驗證與 `renderedSha256` 計算，未通過驗證前絕不碰目標目錄。
+  2. **逐檔原子覆寫**：按 `codePointSort` 遍歷 `nextOwned`，逐一以「同目錄暫存檔 → `renameSync` 覆蓋目標檔」落盤；更新前先對本次受影響的既有已登記檔做記憶體／暫存快照，若任一單檔仍遇 `EPERM`/`EBUSY` 或 I/O 失敗，立即回滾已覆寫檔案並清理暫存，絕不留下新舊混雜的半套狀態。
+  3. **嚴格 `owned-only` 清理廢棄舊檔**：僅刪除 `prevOwned \ nextOwned` 中不再屬於新版本的已登記檔案（全程走 R3 包含性校驗，並清理因刪除而變空的空子目錄）；任何未登記的使用者自建檔（如本機專有語言清單）一律零觸碰。
+  4. **收尾與可觀測性**：重算目標 `ownedFiles` 樹雜湊確認與 `renderedSha256` 一致後，刪除暫存夾並原子寫入鎖檔；執行結果於人讀輸出與 `--json` 記錄 `swapStrategy: "directory-atomic" | "per-file-atomic"` 與降級原因（如 `EPERM on directory rename`），且結束後目標父目錄不得遺留 `.tmp`/`.bak` 殘留。
+
+#### 3. 配置目錄動態識別＋CLI `cwd` 無關（`bin` 入口）
+
+- **配置目錄動態識別（Adapter Probe）**：
+  - 禁止在 core 或 adapter 寫死單一磁碟路徑或假設配置目錄必為實體資料夾（須正確處理 Windows Junction／POSIX Symlink，例如本機 `~/.zcode` 指向 `D:\IDE\zcode-cache\.zcode`）。
+  - 每個 `HarnessAdapter.detect(ctx)` 必須依固定優先序動態探測各 IDE 的配置根、插件目錄、技能目錄、子智能體目錄與現有安裝態：
+    1. 顯式 CLI 參數覆寫（`--config-root` / `--home` / `--root`）；
+    2. 宿主對應環境變數或官方設定指標（依各宿主實測契約宣告，如 `APPDATA` / `XDG_CONFIG_HOME` / 宿主專屬家目錄變數）；
+    3. 預設候選路徑探測，並以 `lstatSync` + `realpathSync` 解析真實落點、辨識 junction/symlink 與斷鏈。
+  - `detect()` 必回傳標準化唯讀結構：`{ installed, configRoot, resolvedConfigRoot, isLink, pluginsDir, skillsDir, agentsDir, installState, probeTrace[] }`（記錄候選來源命中／略過原因）。
+- **`doctor` 先報告（Doctor-First Visibility）**：
+  - `doctor`（以及 `list`）在執行 D1–D6 檢查前，必須**優先輸出**各目標 harness 動態識別出的配置根、解析後真實路徑（標示是否為 junction/symlink）、插件／技能／子智能體落點與偵測到的安裝態摘要（同步提供於 `--json` 頂層 `detected[]`），避免目標目錄漂移時產生誤判或假綠。
+- **CLI `cwd` 無關與 `bin` 入口**：
+  - **真源定位與 `cwd` 解耦**：安裝器定位本倉真源（`plugins/`、`skills/`、`subagents/`、`installer/`）一律透過模組自身 `import.meta.url` 並經 `realpathSync` 穿透 symlink／`npm link` 解析，**嚴禁依賴 `process.cwd()`**。
+  - `--scope user` 在任意工作目錄（例如他倉、系統根目錄或外部終端）呼叫 `list` / `install` / `update` / `uninstall` / `diff` / `doctor` 必須產出一致結果；僅 `--scope project` 且未傳 `--root <dir>` 時，才以 `process.cwd()` 作為目標專案根。
+  - **正式 `bin` 入口**（落地第九節 P1 的 Phase 2 目標）：於根 `package.json` 宣告零依賴 CLI `bin` 入口（指向 `./scripts/harness.mjs`，維持 `#!/usr/bin/env node` 與純 Node.js ≥ 22 ESM），支援本機 `npm link` 全域直呼或以絕對路徑從任意 `cwd` 呼叫，並納入跨 `cwd` 與 symlink 入口的自動化測試。
 
 ---
 
