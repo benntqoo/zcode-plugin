@@ -18,6 +18,7 @@
 | 🔴 待办 | A4/S8：评估加 `.gitattributes`（`* text=auto eol=lf`）或体检 B/F 面按 LF 归一化比对，消除 Windows CRLF 伪红 | 50 | 另立任务评估并由 owner 拍板取舍 | 同消 `subagents.test.mjs:43` 恒红 |
 | 🔴 待办 | A5：评估体检 F/D 面对「自研技能仓内有源、本机未装」报可见失败或 warning（而非静默跳过），并查 `doc-protocol` 缺失根因 | 50 | 另立小任务评估；重开触发线 = 任一自研技能安装态消失 | 第 50 段已重装恢复 |
 | 🟡 挂起 | S4：`jtstudio-code-review` description 后 4 个短语触发词落在 250 字元清单窗口外，决定是否前移 | 50 | 触发=拥有者拍板（核心词均在窗口内、自动触发正常；不动也可） | 见审查报告 `ZCODE_REVIEW_261230_plugin_update.md` S4 |
+| ⏳ 验证点 | Phase 1 Antigravity 新会话实机验收（SessionStart injectSteps 注入＋阴性对照＋memory-add 写 inbox） | 51 | 2026-12-31 R1-R10 修后开新 Antigravity 会话逐项实测 | 见 `docs/review/ZCODE_REVIEW_261231_phase1_installer.md` §3.9 |
 
 ---
 

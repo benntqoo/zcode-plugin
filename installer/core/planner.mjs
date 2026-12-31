@@ -1,8 +1,16 @@
-// installer/core/planner.mjs — 執行 install / update / uninstall / diff 計畫。
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+// installer/core/planner.mjs — 交易式預檢（R2）＋暫存原子切換（R4）＋裝態漂移修復（R5）＋owned-only 卸載。
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { createDirLink, isLink, removeLinkOnly, removeOwnedFiles, resolveLinkTarget } from "./fs-ops.mjs";
-import { hashDirectory, hashFileMap } from "./hash.mjs";
+import {
+  createDirLink,
+  formatBackupStamp,
+  isLink,
+  removeLinkOnly,
+  removeOwnedFiles,
+  resolveInsideBase,
+  resolveLinkTarget,
+} from "./fs-ops.mjs";
+import { codePointSort, hashDirectory, hashFileMap, walkRelativeFiles } from "./hash.mjs";
 import { entryId, readLockfile, removeEntry, upsertEntry, writeLockfile } from "./lockfile.mjs";
 
 export class ConflictError extends Error {
@@ -13,32 +21,103 @@ export class ConflictError extends Error {
   }
 }
 
+const samePath = (a, b) =>
+  process.platform === "win32" ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b);
+
+function isInstallDrifted(prev) {
+  if (!prev) return false;
+  if (prev.mode === "junction") {
+    if (!isLink(prev.targetPath)) return true;
+    const resolved = resolveLinkTarget(prev.targetPath);
+    return !resolved || !prev.linkTarget || !samePath(resolved, prev.linkTarget);
+  }
+  if (!existsSync(prev.targetPath) || isLink(prev.targetPath)) return true;
+  return hashDirectory(prev.targetPath, prev.ownedFiles) !== prev.renderedSha256;
+}
+
+/** R4：把全部檔案先寫入同目錄暫存夾並驗證全部 JSON 可解析，再回傳暫存夾路徑與渲染雜湊。 */
+function stageCopyFiles(act) {
+  const stageDir = `${act.targetPath}.tmp-${act.name}-${process.pid}-${Date.now()}`;
+  const ownedFiles = Object.keys(act.files ?? {}).sort(codePointSort);
+  try {
+    mkdirSync(stageDir, { recursive: true });
+    for (const rel of ownedFiles) {
+      const abs = resolveInsideBase(stageDir, rel);
+      if (!abs) throw new Error(`非法目標檔案路徑：${rel}`);
+      mkdirSync(dirname(abs), { recursive: true });
+      const data = act.files[rel];
+      writeFileSync(abs, data, typeof data === "string" ? "utf-8" : undefined);
+      if (rel.endsWith(".json")) {
+        JSON.parse(readFileSync(abs, "utf-8"));
+      }
+    }
+    const renderedSha256 = hashFileMap(act.files ?? {});
+    return { stageDir, ownedFiles, renderedSha256 };
+  } catch (err) {
+    try {
+      rmSync(stageDir, { recursive: true, force: true });
+    } catch {}
+    throw err;
+  }
+}
+
+/** 判斷目標目錄是否含有未登記於 prev.ownedFiles 的使用者檔案。 */
+function hasUnownedFiles(targetPath, prevOwned) {
+  if (!existsSync(targetPath) || isLink(targetPath)) return false;
+  const ownedSet = new Set(prevOwned ?? []);
+  const current = walkRelativeFiles(targetPath);
+  return current.some((rel) => !ownedSet.has(rel));
+}
+
 /** 執行單一或多個計畫動作（install / update 共用）。 */
 export function executeActions(actions, { lockPath, sourceRepo, dryRun = false, force = false, updateOnly = false }) {
   const loaded = readLockfile(lockPath, sourceRepo);
   if (loaded.error) throw new Error(loaded.error);
   let lock = loaded.data;
-  const results = [];
 
+  // R2：交易式唯讀預檢 —— 先掃完全部動作再動手寫任何檔案，確保 exit 3 零孤兒副作用
+  const prepared = [];
   for (const act of actions) {
     const id = entryId(act);
     const prev = lock.entries.find((e) => e.id === id) ?? null;
 
     if (updateOnly) {
       if (!prev) {
-        results.push({ id, status: "skipped", reason: "尚未安裝（update 只更新已裝項目）" });
+        prepared.push({ act, id, prev, skipStatus: "skipped", skipReason: "尚未安裝（update 只更新已裝項目）" });
         continue;
       }
-      if (!force && prev.sourceSha256 === act.sourceSha256 && prev.renderedSha256 === act.renderedSha256) {
-        results.push({ id, status: "unchanged", reason: "源與渲染雜湊皆已對齊" });
+      const drifted = isInstallDrifted(prev);
+      if (
+        !force &&
+        prev.mode === act.mode &&
+        prev.sourceSha256 === act.sourceSha256 &&
+        prev.renderedSha256 === act.renderedSha256 &&
+        !drifted
+      ) {
+        prepared.push({ act, id, prev, skipStatus: "unchanged", skipReason: "源、渲染與安裝態雜湊皆已對齊" });
         continue;
       }
     }
 
-    // 衝突保護：目標已存在且不屬於鎖檔登記項目（未給 --force 則 exit 3 拒覆蓋）
     const targetExists = existsSync(act.targetPath) || isLink(act.targetPath);
     if (targetExists && !prev && !force) {
       throw new ConflictError(`目標位置已存在且未登記於鎖檔（請確認或加 --force）：${act.targetPath}`);
+    }
+    if (act.mode === "junction" && !existsSync(act.linkTarget)) {
+      throw new Error(`連結目標源目錄不存在：${act.linkTarget}`);
+    }
+    if (act.mode === "junction" && prev && prev.mode === "copy" && hasUnownedFiles(act.targetPath, prev.ownedFiles) && !force) {
+      throw new ConflictError(`目標目錄含未登記檔案，無法從 copy 切換為 junction（請先移走或加 --force）：${act.targetPath}`);
+    }
+    prepared.push({ act, id, prev, skipStatus: null });
+  }
+
+  const results = [];
+  for (const item of prepared) {
+    const { act, id, prev, skipStatus, skipReason } = item;
+    if (skipStatus) {
+      results.push({ id, status: skipStatus, reason: skipReason });
+      continue;
     }
 
     if (dryRun) {
@@ -56,8 +135,17 @@ export function executeActions(actions, { lockPath, sourceRepo, dryRun = false, 
     }
 
     if (act.mode === "junction") {
-      if (isLink(act.targetPath)) removeLinkOnly(act.targetPath);
-      else if (existsSync(act.targetPath) && force) rmSync(act.targetPath, { recursive: true, force: true });
+      if (isLink(act.targetPath)) {
+        removeLinkOnly(act.targetPath);
+      } else if (existsSync(act.targetPath)) {
+        if (prev && prev.mode === "copy") {
+          removeOwnedFiles(act.targetPath, prev.ownedFiles ?? []);
+        }
+        if (existsSync(act.targetPath)) {
+          if (force) rmSync(act.targetPath, { recursive: true, force: true });
+          else throw new ConflictError(`目標位置仍有殘留檔案，無法建立連結：${act.targetPath}`);
+        }
+      }
       createDirLink(act.linkTarget, act.targetPath);
 
       const entry = {
@@ -84,23 +172,47 @@ export function executeActions(actions, { lockPath, sourceRepo, dryRun = false, 
       continue;
     }
 
-    // render + copy 模式：先清掉上一次登記的 ownedFiles（保留使用者未登記檔案），再寫入新檔
-    if (prev && prev.mode === "copy" && Array.isArray(prev.ownedFiles)) {
-      const nextSet = new Set(Object.keys(act.files ?? {}));
-      const stale = prev.ownedFiles.filter((f) => !nextSet.has(f));
-      if (stale.length) removeOwnedFiles(act.targetPath, stale);
-    } else if (isLink(act.targetPath)) {
-      removeLinkOnly(act.targetPath);
-    }
+    // R4：copy 模式先暫存驗證，再原子切換（若有使用者未登記檔則逐檔原子寫入以保留使用者檔）
+    const { stageDir, ownedFiles, renderedSha256 } = stageCopyFiles(act);
+    const keepUnowned = prev && prev.mode === "copy" && hasUnownedFiles(act.targetPath, prev.ownedFiles);
 
-    const ownedFiles = Object.keys(act.files ?? {}).sort();
-    for (const rel of ownedFiles) {
-      const abs = join(act.targetPath, ...rel.split("/"));
-      mkdirSync(dirname(abs), { recursive: true });
-      const data = act.files[rel];
-      writeFileSync(abs, data, typeof data === "string" ? "utf-8" : undefined);
+    if (keepUnowned) {
+      try {
+        const nextSet = new Set(ownedFiles);
+        const stale = (prev.ownedFiles ?? []).filter((f) => !nextSet.has(f));
+        if (stale.length) removeOwnedFiles(act.targetPath, stale);
+        for (const rel of ownedFiles) {
+          const abs = resolveInsideBase(act.targetPath, rel);
+          mkdirSync(dirname(abs), { recursive: true });
+          const srcTmp = resolveInsideBase(stageDir, rel);
+          renameSync(srcTmp, abs);
+        }
+      } finally {
+        try {
+          rmSync(stageDir, { recursive: true, force: true });
+        } catch {}
+      }
+    } else {
+      const bakDir = `${act.targetPath}.bak-${formatBackupStamp()}-${process.pid}`;
+      let movedOld = false;
+      try {
+        if (isLink(act.targetPath)) {
+          removeLinkOnly(act.targetPath);
+        } else if (existsSync(act.targetPath)) {
+          renameSync(act.targetPath, bakDir);
+          movedOld = true;
+        }
+        mkdirSync(dirname(act.targetPath), { recursive: true });
+        renameSync(stageDir, act.targetPath);
+        if (movedOld) rmSync(bakDir, { recursive: true, force: true });
+      } catch (err) {
+        try {
+          if (existsSync(stageDir)) rmSync(stageDir, { recursive: true, force: true });
+          if (movedOld && !existsSync(act.targetPath) && existsSync(bakDir)) renameSync(bakDir, act.targetPath);
+        } catch {}
+        throw err;
+      }
     }
-    const renderedSha256 = hashFileMap(act.files ?? {});
 
     const entry = {
       id,
@@ -131,7 +243,8 @@ export function executeActions(actions, { lockPath, sourceRepo, dryRun = false, 
     });
   }
 
-  if (!dryRun) {
+  const mutated = results.some((r) => r.status === "installed" || r.status === "updated");
+  if (!dryRun && mutated) {
     lock.sourceRepo = sourceRepo;
     writeLockfile(lockPath, lock);
   }
@@ -196,14 +309,7 @@ export function computeDiff(actions, { lockPath }) {
       continue;
     }
     const sourceChanged = prev.sourceSha256 !== act.sourceSha256;
-    let installDrifted = false;
-    if (prev.mode === "junction") {
-      const resolved = resolveLinkTarget(prev.targetPath);
-      installDrifted = !resolved || resolve(resolved).toLowerCase() !== resolve(prev.linkTarget).toLowerCase();
-    } else {
-      const actualHash = hashDirectory(prev.targetPath, prev.ownedFiles);
-      installDrifted = actualHash !== prev.renderedSha256;
-    }
+    const installDrifted = isInstallDrifted(prev);
     const state =
       !sourceChanged && !installDrifted
         ? "in-sync"

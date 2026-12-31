@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// scripts/harness.mjs — zcode-plugin 單倉多 harness 命令安裝器 CLI 入口（Phase 1）。
-// 用法：node scripts/harness.mjs <list|install|update|uninstall|diff|doctor> [options]
+// scripts/harness.mjs — zcode-plugin 單倉多 harness 命令安裝器 CLI 入口（Phase 1，含 R6 參數嚴格校驗）。
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
@@ -12,6 +11,17 @@ import { ConflictError, computeDiff, executeActions, executeUninstall } from "..
 
 const REPO_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const VALID_CMDS = new Set(["list", "install", "update", "uninstall", "diff", "doctor"]);
+const VALUE_FLAGS = new Set([
+  "--harness",
+  "--scope",
+  "--mode",
+  "--only",
+  "--exclude",
+  "--root",
+  "--home",
+  "--config-root",
+  "--lock",
+]);
 
 export function parseCliArgs(argv) {
   const cmd = argv[0];
@@ -27,24 +37,46 @@ export function parseCliArgs(argv) {
     configRoot: null,
     lock: null,
     dryRun: false,
+    fixDryRun: false,
     force: false,
     json: false,
   };
   for (let i = 1; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "--dry-run") opts.dryRun = true;
-    else if (a === "--force") opts.force = true;
-    else if (a === "--json") opts.json = true;
-    else if (a === "--harness") opts.harness = argv[++i];
-    else if (a === "--scope") opts.scope = argv[++i];
-    else if (a === "--mode") opts.mode = argv[++i];
-    else if (a === "--only") opts.only = (argv[++i] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-    else if (a === "--exclude") opts.exclude = (argv[++i] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-    else if (a === "--root") opts.root = resolve(argv[++i] ?? ".");
-    else if (a === "--home") opts.home = resolve(argv[++i] ?? homedir());
-    else if (a === "--config-root") opts.configRoot = resolve(argv[++i] ?? "");
-    else if (a === "--lock") opts.lock = resolve(argv[++i] ?? "");
-    else return { error: `未知參數：${a}` };
+    if (a === "--dry-run") {
+      opts.dryRun = true;
+      continue;
+    }
+    if (a === "--fix-dry-run") {
+      opts.fixDryRun = true;
+      continue;
+    }
+    if (a === "--force") {
+      opts.force = true;
+      continue;
+    }
+    if (a === "--json") {
+      opts.json = true;
+      continue;
+    }
+    if (VALUE_FLAGS.has(a)) {
+      const val = argv[i + 1];
+      if (val === undefined || val === "" || val.startsWith("--")) {
+        return { error: `參數 ${a} 缺少有效值` };
+      }
+      i += 1;
+      if (a === "--harness") opts.harness = val;
+      else if (a === "--scope") opts.scope = val;
+      else if (a === "--mode") opts.mode = val;
+      else if (a === "--only") opts.only = val.split(",").map((s) => s.trim()).filter(Boolean);
+      else if (a === "--exclude") opts.exclude = val.split(",").map((s) => s.trim()).filter(Boolean);
+      else if (a === "--root") opts.root = resolve(val);
+      else if (a === "--home") opts.home = resolve(val);
+      else if (a === "--config-root") opts.configRoot = resolve(val);
+      else if (a === "--lock") opts.lock = resolve(val);
+      continue;
+    }
+    return { error: `未知參數：${a}` };
   }
   if (!VALID_CMDS.has(cmd)) {
     return { error: `未知或缺少子命令「${cmd ?? ""}」—— 支援：${[...VALID_CMDS].join(" | ")}` };
@@ -56,6 +88,19 @@ export function parseCliArgs(argv) {
     return { error: `未知 --mode「${opts.mode}」—— 只認 auto | copy | junction` };
   }
   return opts;
+}
+
+function validateComponentNames(adapters, names, flagName) {
+  if (!names || names.length === 0) return null;
+  const known = new Set();
+  for (const a of adapters) {
+    for (const c of a.knownComponents ?? []) known.add(c);
+  }
+  const unknown = names.filter((n) => !known.has(n));
+  if (unknown.length > 0) {
+    return `參數 ${flagName} 含未知組件「${unknown.join(", ")}」—— 可選：${[...known].join(", ")}`;
+  }
+  return null;
 }
 
 export function runCli(argv, { repoRoot = REPO_ROOT } = {}) {
@@ -84,8 +129,21 @@ export function runCli(argv, { repoRoot = REPO_ROOT } = {}) {
   const adapters = getAdapters(opts.harness);
   if (adapters.error) return { exitCode: 2, payload: { error: adapters.error } };
 
+  // R6：校驗 --only 與 --exclude 中的組件名，未知組件回 exit 2
+  const errOnly = validateComponentNames(adapters, opts.only, "--only");
+  if (errOnly) return { exitCode: 2, payload: { error: errOnly } };
+  const errExclude = validateComponentNames(adapters, opts.exclude, "--exclude");
+  if (errExclude) return { exitCode: 2, payload: { error: errExclude } };
+
   if (opts.cmd === "doctor") {
-    const report = runDoctor({ adapters: ADAPTERS, lockPath, repoRoot, harness: opts.harness, envOpts });
+    const report = runDoctor({
+      adapters: ADAPTERS,
+      lockPath,
+      repoRoot,
+      harness: opts.harness,
+      envOpts,
+      fixDryRun: opts.fixDryRun,
+    });
     return { exitCode: report.ok ? 0 : 1, payload: { cmd: "doctor", lockPath, ...report } };
   }
 
@@ -127,7 +185,6 @@ export function runCli(argv, { repoRoot = REPO_ROOT } = {}) {
     }
   }
 
-  // install | update
   try {
     const out = executeActions(actions, {
       lockPath,
@@ -162,6 +219,10 @@ function printHuman(res) {
     for (const c of p.checks) {
       const icon = c.severity === "PASS" ? "✅" : c.severity === "WARN" ? "⚠️" : c.severity === "INFO" ? "ℹ️" : "❌";
       console.log(`  ${icon} [${c.code}] ${c.subject} — ${c.message}`);
+    }
+    if (Array.isArray(p.fixSuggestions) && p.fixSuggestions.length > 0) {
+      console.log("\n建議修復指令（--fix-dry-run）：");
+      for (const s of p.fixSuggestions) console.log(`  $ ${s}`);
     }
     console.log(`\n== doctor: ${p.ok ? "PASS" : `FAIL（${p.hardFails} 硬失敗 / ${p.warnings} 警告）`} ==`);
     return;

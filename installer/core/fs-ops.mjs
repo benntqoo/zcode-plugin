@@ -1,4 +1,4 @@
-// installer/core/fs-ops.mjs — 原子寫入、寫前備份、安全 junction/symlink 建立與 owned-only 清理。
+// installer/core/fs-ops.mjs — 原子寫入、寫前備份與大小校驗、安全 junction/symlink、含包含性校驗的 owned-only 清理。
 import {
   copyFileSync,
   existsSync,
@@ -10,11 +10,12 @@ import {
   renameSync,
   rmdirSync,
   rmSync,
+  statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 
 /** 原子寫檔：先寫 .tmp.<pid> 再 rename，避免半截檔。 */
 export function atomicWriteFile(filePath, content) {
@@ -24,17 +25,29 @@ export function atomicWriteFile(filePath, content) {
   renameSync(tmp, filePath);
 }
 
-/** 建立時間戳備份，並確認備份存在；原檔不存在時回傳 null。 */
+/** 格式化備份時間戳（YYYYMMDD-HHMMSS，UTC）。 */
+export function formatBackupStamp(date = new Date()) {
+  const p = (n) => String(n).padStart(2, "0");
+  return (
+    `${date.getUTCFullYear()}${p(date.getUTCMonth() + 1)}${p(date.getUTCDate())}-` +
+    `${p(date.getUTCHours())}${p(date.getUTCMinutes())}${p(date.getUTCSeconds())}`
+  );
+}
+
+/** 建立時間戳備份並驗證備份存在且大小與來源一致（非空來源必大於 0）；原檔不存在時回傳 null。 */
 export function backupFile(filePath, stamp = null) {
   if (!existsSync(filePath)) return null;
-  const ts =
-    stamp ??
-    new Date()
-      .toISOString()
-      .replace(/[-:]/g, "")
-      .replace(/\.\d+Z$/, "Z");
+  const srcSize = statSync(filePath).size;
+  const ts = stamp ?? formatBackupStamp();
   const backupPath = `${filePath}.bak-${ts}`;
   copyFileSync(filePath, backupPath);
+  if (!existsSync(backupPath)) {
+    throw new Error(`備份驗證失敗：備份檔未產生（${backupPath}）`);
+  }
+  const bakSize = statSync(backupPath).size;
+  if (bakSize !== srcSize || (srcSize > 0 && bakSize === 0)) {
+    throw new Error(`備份驗證失敗：大小不符（來源 ${srcSize} B，備份 ${bakSize} B）`);
+  }
   return backupPath;
 }
 
@@ -61,7 +74,6 @@ export function removeLinkOnly(linkPath) {
     unlinkSync(linkPath);
     return true;
   } catch {
-    // 某些舊版 Windows Junction 需 rmdirSync 移除重解析點本體（不會動目標內容）
     rmdirSync(linkPath);
     return true;
   }
@@ -88,28 +100,62 @@ export function rawLinkTarget(linkPath) {
 }
 
 /**
- * 嚴格 owned-only 清理：只刪除 ownedFiles 列表內檔案，並由下而上嘗試刪除已清空的空目錄。
- * 絕不刪除任何未登記於 ownedFiles 的使用者檔案。
+ * R3 包含性校驗：驗證相對路徑 rel 解析後嚴格落在 baseDir 之內（含分隔符邊界，杜絕 .. 穿越與同前綴兄弟目錄）。
+ * 不合法時回傳 null。
+ */
+export function resolveInsideBase(baseDir, rel) {
+  if (typeof rel !== "string" || !rel.trim()) return null;
+  const norm = rel.replace(/\\/g, "/");
+  if (norm.startsWith("/") || /^[a-zA-Z]:/.test(norm)) return null;
+  const parts = norm.split("/");
+  if (parts.some((seg) => seg === "" || seg === "." || seg === "..")) return null;
+  const base = resolve(baseDir);
+  const abs = resolve(base, ...parts);
+  const prefix = base.endsWith(sep) ? base : base + sep;
+  if (!abs.startsWith(prefix)) return null;
+  return abs;
+}
+
+/**
+ * 嚴格 owned-only 清理：
+ *   1. 拒絕 baseDir 本身為符號連結／junction（避免透過連結誤刪連結目標）；
+ *   2. 預先對全部 ownedFiles 做包含性校驗（任一越界即拋錯、一檔不刪）；
+ *   3. 只刪除 ownedFiles 列表內檔案，並由深到淺移除 baseDir 境內的已清空目錄。
  */
 export function removeOwnedFiles(baseDir, ownedFiles) {
+  if (isLink(baseDir)) {
+    throw new Error(`拒絕清理：目標根目錄本身是符號連結／junction（${baseDir}）`);
+  }
+  const base = resolve(baseDir);
+  const prefix = base.endsWith(sep) ? base : base + sep;
+
+  // 先全量校驗再動手，確保越界條目零副作用
+  const targets = [];
+  for (const rel of ownedFiles) {
+    const abs = resolveInsideBase(base, rel);
+    if (!abs) {
+      throw new Error(`拒絕清理：ownedFiles 條目越界或非法（${rel} ∉ ${base}）`);
+    }
+    targets.push(abs);
+  }
+
   let removed = 0;
   const dirs = new Set();
-  for (const rel of ownedFiles) {
-    const abs = join(baseDir, ...rel.split("/"));
+  for (const abs of targets) {
     if (existsSync(abs) || isLink(abs)) {
       if (isLink(abs)) removeLinkOnly(abs);
       else rmSync(abs, { force: true });
       removed += 1;
     }
     let d = dirname(abs);
-    while (d.length >= resolve(baseDir).length && d.startsWith(resolve(baseDir))) {
+    while (d === base || d.startsWith(prefix)) {
       dirs.add(d);
+      if (d === base) break;
       const parent = dirname(d);
       if (parent === d) break;
       d = parent;
     }
   }
-  // 由深到淺移除空目錄（若內含未登記檔案，readdirSync 非空則保留）
   const sortedDirs = [...dirs].sort((a, b) => b.length - a.length);
   for (const d of sortedDirs) {
     try {

@@ -1,6 +1,5 @@
 // installer/adapters/antigravity.mjs — Phase 1 Antigravity Adapter。
-// 最小切片（P3）：memory-loop（原生插件＋根目錄 hooks.json＋protojson shim＋命令降級為技能）+ jtstudio-code-review（技能）。
-// 紅線：絕不碰 ~/.agents/skills/jtstudio-code-review/ 及其 9 份安裝態專有語言清單。
+// R7：按 scope（user / project）動態渲染降級技能的 project.mjs 定位式，不再寫死用戶級路徑。
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -9,8 +8,12 @@ import { hashDirectory, hashFileMap, walkRelativeFiles } from "../core/hash.mjs"
 const ZCODE_LOCATOR_RE =
   /ML=\$\(node -e "[^"]*installed_plugins\.json[^"]*"\)\/hooks\/lib\/project\.mjs/g;
 
-const AGY_LOCATOR =
-  'ML=$(node -e "process.stdout.write(require(\'path\').join(require(\'os\').homedir(),\'.gemini\',\'config\',\'plugins\',\'memory-loop\',\'hooks\',\'lib\',\'project.mjs\'))")';
+function locatorForScope(scope) {
+  if (scope === "project") {
+    return 'ML=$(node -e "process.stdout.write(require(\'path\').resolve(\'.agents\',\'plugins\',\'memory-loop\',\'hooks\',\'lib\',\'project.mjs\'))")';
+  }
+  return 'ML=$(node -e "process.stdout.write(require(\'path\').join(require(\'os\').homedir(),\'.gemini\',\'config\',\'plugins\',\'memory-loop\',\'hooks\',\'lib\',\'project.mjs\'))")';
+}
 
 function stripFrontmatter(md) {
   const norm = md.replace(/\r\n/g, "\n");
@@ -19,10 +22,10 @@ function stripFrontmatter(md) {
   return { fm: m[1], body: m[2] };
 }
 
-function renderDegradedCommandSkill({ name, description, commandMd }) {
+function renderDegradedCommandSkill({ name, description, commandMd, scope }) {
   const { body } = stripFrontmatter(commandMd);
   const adapted = body
-    .replace(ZCODE_LOCATOR_RE, AGY_LOCATOR)
+    .replace(ZCODE_LOCATOR_RE, locatorForScope(scope))
     .replace(/\$ARGUMENTS/g, "<使用者提供的參數或內容>");
   return [
     "---",
@@ -30,19 +33,18 @@ function renderDegradedCommandSkill({ name, description, commandMd }) {
     `description: ${JSON.stringify(description)}`,
     "---",
     "",
-    `> 本技能由 \`zcode-plugin\` 的 \`/${name}\` 命令自動降級適配至 Antigravity（Antigravity 無自訂插件斜槓命令介面）。`,
+    `> 本技能由 \`zcode-plugin\` 的 \`/${name}\` 命令自動降級適配至 Antigravity（Antigravity 無自訂插件斜槓命令介面；scope=${scope}）。`,
     "",
     adapted.trim(),
     "",
   ].join("\n");
 }
 
-function buildMemoryLoopFiles(repoRoot) {
+function buildMemoryLoopFiles(repoRoot, scope) {
   const srcRoot = join(repoRoot, "plugins", "memory-loop");
   const manifest = JSON.parse(readFileSync(join(srcRoot, ".zcode-plugin", "plugin.json"), "utf-8"));
   const files = {};
 
-  // 1. 原生 Antigravity plugin.json
   files["plugin.json"] = `${JSON.stringify(
     {
       name: manifest.name,
@@ -54,7 +56,6 @@ function buildMemoryLoopFiles(repoRoot) {
     2,
   )}\n`;
 
-  // 2. 根目錄 hooks.json（Antigravity 原生插件必須放根目錄，採具名 map + type:"command" + 扁平 SessionStart）
   files["hooks.json"] = `${JSON.stringify(
     {
       "memory-loop-session": {
@@ -71,20 +72,17 @@ function buildMemoryLoopFiles(repoRoot) {
     2,
   )}\n`;
 
-  // 3. 複製全部 hooks/*.mjs 與 hooks/lib/*.mjs（不含 ZCode 專用 hooks/hooks.json）
   const hooksDir = join(srcRoot, "hooks");
   for (const rel of walkRelativeFiles(hooksDir)) {
     if (rel === "hooks.json") continue;
     files[`hooks/${rel}`] = readFileSync(join(hooksDir, ...rel.split("/")));
   }
 
-  // 4. 薄協議轉譯 shim
   files["shims/antigravity-hook.mjs"] = readFileSync(
     join(repoRoot, "installer", "shims", "antigravity-hook.mjs"),
     "utf-8",
   );
 
-  // 5. 將 ZCode 斜槓命令降級為插件內技能
   const addCmd = readFileSync(join(srcRoot, "commands", "memory-add.md"), "utf-8");
   const loopCmd = readFileSync(join(srcRoot, "commands", "memory-loop.md"), "utf-8");
   files["skills/memory-add/SKILL.md"] = renderDegradedCommandSkill({
@@ -92,12 +90,14 @@ function buildMemoryLoopFiles(repoRoot) {
     description:
       "Write a durable project fact candidate into .agents/memory/inbox/ at task close-out (Antigravity skill adapted from /memory-add).",
     commandMd: addCmd,
+    scope,
   });
   files["skills/memory-loop/SKILL.md"] = renderDegradedCommandSkill({
     name: "memory-loop",
     description:
       "Distill .agents/memory/inbox/ candidates into MEMORY.md with --dry-run confirmation, or run status/audit/search/archive/view (Antigravity skill adapted from /memory-loop).",
     commandMd: loopCmd,
+    scope,
   });
 
   return { version: manifest.version, files, sourceDir: srcRoot };
@@ -107,6 +107,7 @@ export const antigravityAdapter = {
   id: "antigravity",
   displayName: "Google Antigravity",
   tier: "tier1",
+  knownComponents: ["memory-loop", "jtstudio-code-review"],
   capabilities: {
     plugins: true,
     hookEvents: ["SessionStart", "PreToolUse", "PostToolUse", "PreInvocation", "PostInvocation", "Stop"],
@@ -121,7 +122,6 @@ export const antigravityAdapter = {
     skillPrecedence: "workspace_first",
   },
 
-  /** 偵測本機 Antigravity 全域設定目錄。 */
   detect({ homeDir = homedir(), configRoot = null } = {}) {
     const root = configRoot ?? join(homeDir, ".gemini", "config");
     const installed = existsSync(root);
@@ -135,7 +135,6 @@ export const antigravityAdapter = {
     };
   },
 
-  /** 產生 Phase 1 最小切片安裝計畫（純函數，不寫盤）。 */
   plan({ repoRoot, scope = "user", mode = "auto", only = null, exclude = null, homeDir = homedir(), configRoot = null, projectRoot = process.cwd() }) {
     const baseRoot =
       scope === "project" ? join(projectRoot, ".agents") : configRoot ?? join(homeDir, ".gemini", "config");
@@ -146,7 +145,7 @@ export const antigravityAdapter = {
     const actions = [];
 
     if (keep("memory-loop")) {
-      const built = buildMemoryLoopFiles(repoRoot);
+      const built = buildMemoryLoopFiles(repoRoot, scope);
       const sourceSha256 = hashDirectory(built.sourceDir);
       const renderedSha256 = hashFileMap(built.files);
       actions.push({
@@ -155,7 +154,7 @@ export const antigravityAdapter = {
         kind: "plugin",
         name: "memory-loop",
         version: built.version,
-        mode: "copy", // 插件需渲染根目錄 hooks.json 與 shim，強制 copy
+        mode: "copy",
         targetPath: join(baseRoot, "plugins", "memory-loop"),
         sourceSha256,
         renderedSha256,
@@ -196,7 +195,6 @@ export const antigravityAdapter = {
     return actions;
   },
 
-  /** D5 宿主特定契約檢查（唯讀）。 */
   checkContract({ homeDir = homedir(), configRoot = null } = {}, entries = []) {
     const checks = [];
     const root = configRoot ?? join(homeDir, ".gemini", "config");
