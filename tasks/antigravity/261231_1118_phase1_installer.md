@@ -1,0 +1,4 @@
+工作目錄：D:\Code\JTStudio\zcode-plugin（專案 zcode-plugin）。開工先回報專案名與工作目錄，不符停下。
+任務：Phase 1 實作單倉多 harness 安裝器，依 docs/MULTI_HARNESS_INSTALLER_SPEC.md 與 docs/research/multi-harness-installer.md。Owner 已拍板建議包 P1-P5：P1 先倉內 node scripts/harness.mjs、Phase2再補bin；P2 獨立鎖檔 ~/.agents/.zcode-harness-lock.json；P3 最小切片 memory-loop+jtstudio-code-review 裝 Antigravity；P4 impeccable 留 ZCode 不適配；P5 minimax 五閘門全過才封存（本階段不封存）。
+範圍：installer/core、scripts/harness.mjs、adapters/antigravity.mjs、shims/antigravity-hook.mjs、T1-T3測試。紅線：不破壞 ZCode 市場/healthcheck、owned-only卸載、設定合併四道閘、9份語言清單不碰、沉澱/inbox不納入、commit不push。
+驗收：T1-T3全綠、既有測試不退步；沙箱 install/doctor/update/uninstall 全鏈；實機安裝到 Antigravity 前先 dry-run 報告計畫，正式安裝後開新會話驗 SessionStart injectSteps 注入與 memory-add 寫 inbox（若需Owner開新會話，報告明示待驗項不冒充通過）。報告 tasks/antigravity/261231_1118_phase1_installer_report.md。
