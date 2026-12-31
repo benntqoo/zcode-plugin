@@ -24,7 +24,7 @@
 ```mermaid
 flowchart LR
   subgraph Host["ZCode 宿主與全域設定"]
-    CFG["~/.zcode/cli/config.json\n(skills.metadataBudget=30000,\nplugins.enabledPlugins, mcp)"]
+    CFG["~/.zcode/cli/config.json\n(skills.metadataBudget,\nplugins.enabledPlugins, mcp)"]
     REG["~/.zcode/cli/plugins/\ninstalled_plugins.json"]
     UAGENTS["~/.zcode/AGENTS.md\n(三條鐵律 + 子 agent 路由)"]
     HLOG["~/.zcode/cli/log/\nzcode-YYYY-MM-DD.jsonl"]
@@ -40,10 +40,10 @@ flowchart LR
   end
 
   subgraph Plugins["四款插件（安裝快取）"]
-    ML_H["memory-loop 1.2.0\nrecall-memory.mjs + project.mjs"]
-    PG_H["project-guardrails 1.1.15\nsession-rules / session-entrypoints\npretooluse-guard"]
-    SF_H["skill-forge 1.2.3\nsession-skill-rules / stop-skill-nudge\nskill-budget.mjs"]
-    IMP_H["impeccable 4.12.5\ndesign-hook.mjs + Rust 引擎"]
+    ML_H["memory-loop\nrecall-memory.mjs + project.mjs"]
+    PG_H["project-guardrails\nsession-rules / session-entrypoints\npretooluse-guard"]
+    SF_H["skill-forge\nsession-skill-rules / stop-skill-nudge\nskill-budget.mjs"]
+    IMP_H["impeccable\ndesign-hook.mjs + Rust 引擎"]
   end
 
   subgraph State["倉庫與本機共享狀態"]
@@ -114,11 +114,11 @@ flowchart LR
 | 插件與腳本 | 觸發來源（Event / Matcher） | 讀取狀態與檔案 | 寫入狀態與檔案 | 直接依賴 | 誰觸發誰 / 下游影響 |
 |---|---|---|---|---|---|
 | `memory-loop` `hooks/recall-memory.mjs` | `SessionStart` (`startup\|resume\|clear\|compact`) | `.agents/guardrails.json`（`memory.dir`）、`.agents/memory/MEMORY.md`、`topics/`、`inbox/*.json`、`git status --porcelain`（路徑親和） | `~/.zcode/hooks/plugin-telemetry.jsonl` | `hooks/lib/project.mjs`、`store.mjs`、`memory-ops.mjs`、`io.mjs` | 注入相關性排序記憶＋門檻預警（≥5 條或 ≥14 天）→ 引導使用者跑 `/memory-loop --dry-run` 或 `/memory-add` |
-| `project-guardrails` `hooks/session-rules.mjs` | `SessionStart` (`startup\|resume\|clear\|compact`) | `.agents/guardrails.json`（回退 `.zcode/guardrails.json`） | `~/.zcode/hooks/plugin-telemetry.jsonl` | `hooks/lib/guard.mjs`、`io.mjs` | 注入專案 `context[]` 規則到會話開場 |
-| `project-guardrails` `hooks/session-entrypoints.mjs` | `SessionStart` (`startup\|resume\|clear\|compact`) | `doc-budget.json`、`.agents/HANDOFF.md`（或 `documents[].path` 指定位置）、`.agents/guardrails.json`（`entrypoints[]`） | `~/.zcode/hooks/plugin-telemetry.jsonl` | `hooks/lib/entrypoints.mjs`、`guard.mjs`、`io.mjs` | 與 `session-rules` 獨立失敗域；零配置注入活帳本索引＋體量摘要（與 `doc-protocol` 同口徑） |
-| `project-guardrails` `hooks/pretooluse-guard.mjs` | `PreToolUse`（無 matcher，全工具） | `.agents/guardrails.json`（`rules[]`） | `~/.zcode/hooks/plugin-telemetry.jsonl` | `hooks/lib/guard.mjs`、`io.mjs` | 命中 `deny`/`ask` 規則時攔截或詢問工具呼叫；無意見時空輸出 exit 0，不覆蓋其他鉤子 |
-| `skill-forge` `hooks/session-skill-rules.mjs` | `SessionStart` (`compact\|clear`) | 無外部狀態檔（內嵌三條鐵律補強） | `~/.zcode/hooks/plugin-telemetry.jsonl` | `hooks/lib/io.mjs` | 上下文壓縮/清空後補注沉澱規則（常駐主渠道仍為 `~/.zcode/AGENTS.md`） |
-| `skill-forge` `hooks/stop-skill-nudge.mjs` | `Stop`（回合結束） | 專案根（`.git`/`.zcode`/`.agents`）、`ZCODE_PLUGIN_DATA/nudge-state.json`、`last_assistant_message` | `ZCODE_PLUGIN_DATA/nudge-state.json`、`~/.zcode/hooks/plugin-telemetry.jsonl` | `hooks/lib/io.mjs` | 偵測到多步/踩坑/路徑且未提 `SKILL.md` 或 `.zcode/commands/` 時單次攔截提醒（每會話最多 1 次） |
+| `project-guardrails` `hooks/session-rules.mjs` | `SessionStart` (`startup\|resume\|clear\|compact`) | `.agents/guardrails.json`（回退 `.zcode/guardrails.json`） | `~/.zcode/hooks/plugin-telemetry.jsonl` | `hooks/lib/project.mjs`、`guard.mjs`、`io.mjs` | 注入專案 `context[]` 規則到會話開場 |
+| `project-guardrails` `hooks/session-entrypoints.mjs` | `SessionStart` (`startup\|resume\|clear\|compact`) | `doc-budget.json`、`.agents/HANDOFF.md`（或 `documents[].path` 指定位置）、`.agents/guardrails.json`（`entrypoints[]`） | `~/.zcode/hooks/plugin-telemetry.jsonl` | `hooks/lib/project.mjs`、`entrypoints.mjs`、`io.mjs` | 與 `session-rules` 獨立失敗域；零配置注入活帳本索引＋體量摘要（與 `doc-protocol` 同口徑） |
+| `project-guardrails` `hooks/pretooluse-guard.mjs` | `PreToolUse`（無 matcher，全工具） | `.agents/guardrails.json`（`rules[]`） | `~/.zcode/hooks/plugin-telemetry.jsonl` | `hooks/lib/project.mjs`、`guard.mjs`、`io.mjs` | 命中 `deny`/`ask` 規則時攔截或詢問工具呼叫；無意見時空輸出 exit 0，不覆蓋其他鉤子 |
+| `skill-forge` `hooks/session-skill-rules.mjs` | `SessionStart` (`compact\|clear`) | 無外部狀態檔（內嵌三條鐵律補強） | `~/.zcode/hooks/plugin-telemetry.jsonl` | `hooks/lib/project.mjs`、`io.mjs` | 上下文壓縮/清空後補注沉澱規則（常駐主渠道仍為 `~/.zcode/AGENTS.md`） |
+| `skill-forge` `hooks/stop-skill-nudge.mjs` | `Stop`（回合結束） | 專案根（`.git`/`.zcode`/`.agents`）、`ZCODE_PLUGIN_DATA/nudge-state.json`、`last_assistant_message` | `ZCODE_PLUGIN_DATA/nudge-state.json`、`~/.zcode/hooks/plugin-telemetry.jsonl` | `hooks/lib/project.mjs`、`io.mjs` | 偵測到多步/踩坑/路徑且未提 `SKILL.md` 或 `.zcode/commands/` 時單次攔截提醒（每會話最多 1 次） |
 | `impeccable` `hooks/design-hook.mjs` | `PostToolUse` (`Edit\|Write`) | 目標編輯檔案、專案 `.impeccable/config*.json`（`detector.extensions`）、桌面持久 PATH | 無專案寫入（首跑引擎下載至 `~/.impeccable/bin/`） | `hooks/lib/hook-core.mjs`、上游 Rust 引擎（`sh` 主路徑 / Windows `cmd.exe` 回退） | 預過濾非 UI 檔後喚醒引擎掃描 AI-slop，將結果透傳給模型修正 |
 
 ### 3.2 Commands（使用者手動入口）
@@ -127,8 +127,8 @@ flowchart LR
 |---|---|---|---|---|
 | `/memory-add` | `memory-loop` | 經 `installed_plugins.json` 取 `installPath` → `hooks/lib/project.mjs add` | 寫 `.agents/memory/inbox/<factId>.json`（原子寫、同文去重） | 累積至門檻後觸發 `recall-memory.mjs` 開場預警 |
 | `/memory-loop [--dry-run\|status\|audit\|search\|view]` | `memory-loop` | 同上定位式 → `project.mjs`（`status`/`audit`/`pending`/`write-memory`/`clear-inbox`/`archive`/`search`/`view`） | 讀寫 `MEMORY.md`、`topics/`、`archive/`、`inbox/`；生成 `.viewer.html`（gitignored） | `.viewer.html` 內嵌指向 `project.mjs` 的 `--stdin-json` 複製指令；`audit` 邏輯同步供 `healthcheck.mjs` M 面消費 |
-| `/skill-forge` | `skill-forge` | 依規則引導沉澱，搭配 `skill-budget.mjs --cost` 估價 | 寫 `<repo>/.zcode/skills/<name>/SKILL.md` 或 `.zcode/commands/<name>.md` | 新建 skill 佔用 `skills.metadataBudget`，新建命令不佔預算並令 `stop-skill-nudge.mjs` 放行 |
-| `/skill-audit` | `skill-forge` | 經 `installed_plugins.json` 取 `installPath` → `scripts/skill-budget.mjs` | 讀 `~/.zcode/cli/config.json`、`installed_plugins.json`、`~/.zcode/cli/log/zcode-*.jsonl`、各 skill 根目錄 | 偵測 `skills.metadataBudget` 超限、同名遮蔽與 frontmatter 規格違規 |
+| `/skill-forge` | `skill-forge` | 依規則引導沉澱（列現有 skill 目錄、撰寫 `SKILL.md` 或命令檔、跑 `git check-ignore` 驗證） | 寫 `<repo>/.zcode/skills/<name>/SKILL.md` 或 `.zcode/commands/<name>.md` | 新建 skill 佔用 `skills.metadataBudget`，新建命令不佔預算並令 `stop-skill-nudge.mjs` 放行 |
+| `/skill-audit` | `skill-forge` | 經 `installed_plugins.json` 取 `installPath` → `scripts/skill-budget.mjs`（含 `--cost` 邊際估價與 `--lint` 體檢） | 讀 `~/.zcode/cli/config.json`、`installed_plugins.json`、`~/.zcode/cli/log/zcode-*.jsonl`、各 skill 根目錄 | 偵測 `skills.metadataBudget` 超限、同名遮蔽與 frontmatter 規格違規 |
 | `/guardrails [init\|check\|<描述>]` | `project-guardrails` | 讀現有 `AGENTS.md` / `guardrails.json` 並驗證 | 確認後寫 `.agents/guardrails.json`（回退 `.zcode/`） | 影響 `session-rules.mjs`、`pretooluse-guard.mjs` 及 `memory-loop`（若設定 `memory.dir`） |
 | `/impeccable <verb> [target]` | `impeccable` | 路由至 vendored `skills/impeccable/` 設計動詞與參考檔 | 讀寫目標 UI 檔 | 編輯完成後自動觸發 `PostToolUse` `design-hook.mjs` |
 
