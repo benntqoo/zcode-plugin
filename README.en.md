@@ -1,3 +1,10 @@
+> [!WARNING]
+> **This repository is retired and no longer maintained. All ongoing development has moved to [`siltloop`](https://github.com/benntqoo/siltloop).**
+>
+> - **New GitHub repository**: https://github.com/benntqoo/siltloop
+> - **npm package**: https://www.npmjs.com/package/siltloop (`npm install -g siltloop` or `npx siltloop list`)
+> - **Migration guide**: See [Migrating from Legacy `zcode-plugin`](https://github.com/benntqoo/siltloop#migrating-from-legacy-zcode-plugin)
+
 <p align="center">
   <img src="docs/images/banner.png" alt="zcode-plugin — Open plugin marketplace &amp; skill library for ZCode" width="100%" />
 </p>
